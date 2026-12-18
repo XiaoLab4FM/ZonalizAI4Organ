@@ -16,6 +16,10 @@ from .__main__ import _unique_object
 _CATALOG = Path(__file__).resolve().parents[1] / "examples" / "feature_rules.json"
 # Pin the source-to-operator mappings even if a modified file is rehashed.
 _V1_SHA256 = "02ad0bd00f6be94f51c4053e98101d8f90969f917974584b29dfea1d1d09a8d2"
+FORMULAS = {
+    "msc.nucleus_width_length.v1": "视野均值 = meanₖ(核宽ₖ / 核长ₖ)",
+    "texture.glcm_contrast.v1": "对比度 = Σᵢⱼ nᵢⱼ(i − j)² / Σᵢⱼ nᵢⱼ（横竖有效邻接对合计）",
+}
 
 
 def load_catalog() -> dict:
@@ -48,9 +52,6 @@ def load_catalog() -> dict:
         "catalog_version": source["catalog_version"], "catalog_sha256": digest,
         "review_status": source["review_status"], "scope_note": source["scope_note"],
         "references": refs, "rules": templates,
-        "formulas": {
-            "msc.nucleus_width_length.v1": "视野均值 = meanₖ(核宽ₖ / 核长ₖ)",
-            "texture.glcm_contrast.v1": "对比度 = Σᵢⱼ nᵢⱼ(i − j)² / Σᵢⱼ nᵢⱼ（横竖有效邻接对合计）",
-        },
+        "formulas": dict(FORMULAS),
         "candidate_only": True, "eligible_for_prediction": False,
     }

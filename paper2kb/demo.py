@@ -19,14 +19,14 @@ METRICS = {"A": "balanced_accuracy", "B": "mae_percentage_points"}
 def _measure(task, rows, catalog, *, generated, selection):
     """Only pass visible pixels to the extractor. Carry labels separately to the OOF fit."""
     definitions = {rule["feature"]: rule for rule in catalog["rules"][task].values()}
-    audit = {channel: {"rule": rule["id"], "claim": rule["claim_id"], "images": 0,
-                       "measured": 0, "usable_rows": 0, "rejections": Counter()}
-             for channel, rule in definitions.items()}
+    channels = ("brightfield",) if task == "A" else ("DAPI", "Actin")
+    audit = {c: {"rule": definitions.get(c, {}).get("id"), "claim": definitions.get(c, {}).get("claim_id"),
+                 "images": 0, "measured": 0, "usable_rows": 0, "rejections": Counter()} for c in channels}
     samples, candidates, groups, folds = [], {}, {}, {}
     digest = hashlib.sha256()
 
     def plane(channel, image, day=None):
-        spec = definitions[channel]
+        spec = definitions.get(channel)
         counts = audit[channel]
         counts["images"] += 1
         result = pixels.extract(task, channel, image, day=day)
@@ -38,7 +38,7 @@ def _measure(task, rows, catalog, *, generated, selection):
             counts["measured"] += 1
         # A manifest cannot establish physical scale or authorize unreviewed rules,
         # even if somebody sets synthetic=true in that file.
-        if not generated:
+        if not generated or spec is None:
             return result["vector"], None
         candidate = rules.evaluate({**spec, "scale_id": pixels.SCALE_IDS[task]},
                                    {"id": sample_id, "task": task, "scope": rules.SCOPES[task],
@@ -77,11 +77,11 @@ def _measure(task, rows, catalog, *, generated, selection):
         for channel, value in values.items():
             if value is not None:
                 audit[channel]["usable_rows"] += 1
-            if generated and (selection == "all" or channel != "DAPI"):
+            if generated and channel in definitions and (selection == "all" or channel != "DAPI"):
                 candidates[sample_id][channel] = value
         samples.append(sample)
     for counts in audit.values():
-        if not generated:
+        if not generated or not counts["rule"]:
             counts.update(usable_rows=None, rejections=None)
     return samples, folds, candidates, audit, digest.hexdigest()
 
@@ -111,7 +111,8 @@ def _task(task, rows, catalog, generated, simulated, selection):
         data["encoder"] = {"name": "gray-mean-std", "version": "v1", "frozen": True}
     else:
         data["group_by"] = "batch"
-    result = imaging.run(data, explore=True, demo_rules=candidates if generated else None)
+    bound = candidates if generated and any(candidates.values()) else None
+    result = imaging.run(data, explore=True, demo_rules=bound)
     check(result["status"] != "blocked",
           "无法完成折外评估，请核对既定四折和训练折类别。" if task == "A" else "批次划分无效，无法验收。")
     result.update(images_sha256=digest, n=len(samples), groups=len(folds), measurements=audit,
@@ -124,6 +125,8 @@ def _task(task, rows, catalog, generated, simulated, selection):
         used = [i for i, means in fitted.items() if channel in means]
         if not generated:
             usage = "audit_only"
+        elif not detail["rule"]:
+            usage = "no_definition"
         elif channel not in candidates[samples[0]["id"]]:
             usage = "not_selected"
         elif not used:
@@ -139,9 +142,12 @@ def _task(task, rows, catalog, generated, simulated, selection):
     return result
 
 
-def experiment(*, seed=42, selection="all", manifest=None, export=None):
+def experiment(*, seed=42, selection="all", manifest=None, export=None, catalog=None):
     generated = manifest is None
-    catalog = load_catalog()
+    if catalog is None:
+        catalog = load_catalog()
+    elif not generated:
+        raise ValueError("文献编译规则只供内存合成对照")
     if generated:
         inputs = synthetic.demo(seed)
         if export:
@@ -156,7 +162,7 @@ def experiment(*, seed=42, selection="all", manifest=None, export=None):
                    "catalog_sha256": catalog["catalog_sha256"], "catalog_version": catalog["catalog_version"],
                    "scale_ids": pixels.SCALE_IDS if generated else None,
                    "vector": ["mean_u8", "std_u8"], "aggregation_A": "image_mean_then_visible_day_mean",
-                   "rules_reviewed": False, "external_validation": False,
+                   "rules_reviewed": catalog["review_status"] == "approved", "external_validation": False,
                    "python": sys.version.split()[0],
                    "code_sha256": {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
                                    for name in ("demo.py", "pixels.py", "synthetic.py", "image_inputs.py",

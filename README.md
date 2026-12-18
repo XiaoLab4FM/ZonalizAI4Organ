@@ -2,15 +2,32 @@
 
 项目要检验：在相同影像、分组和计算预算下，论文里的测量规则能否改善预测？FM 指**有出处、可计算的形式化模型**。两项任务分别评估，先做 iPSC-CM，再做 MSC。可共用测量公式，不共用标签或预测器。
 
-## Linux 上先看一次完整对照
+## Linux 上从论文跑到双任务报告
 
 在仓库根目录运行。默认只用 Python 标准库和 CPU（已验证 Python 3.12.3），不联网，不需要 GPU、模型权重或本地实验数据。
 
 ```bash
-python3 -B -m paper2kb.demo
+python3 -B -m paper2kb.pipeline --papers papers --out outputs/pipeline
 ```
 
-终端会打印各组指标和报告位置。首次运行后用浏览器打开 `outputs/demo/report.html`。这一个文件就包含合成图、对照、逐折差异、公式和文献出处，可离线查看。重复运行会另建 `outputs/demo-2/` 等目录，不覆盖已有文件。
+终端打印证据条数、规则数量和对照指标。用浏览器打开 `outputs/pipeline/report.html`，查看合成图、折间差异、原文引句和本地计算假设。重复运行须换一个新的 `--out` 目录。**上游读取真实论文节选，下游使用合成影像和模拟标签。** 默认样例不能证明规则对真实任务有用。
+
+| 阶段 | 输入和输出 | 验收时看什么 |
+|---|---|---|
+| [读取论文](paper2kb/ingest.py) | [papers/](papers/README.md) 里的 JATS XML、MD 或 TXT | 随仓库提供 7 篇 CC BY 4.0 英文节选。记录文献标识、许可、版本、研究家族和文件哈希 |
+| [提取知识](paper2kb/extractors.py) | 正文段落形成 `kb.json` | 区分测量定义、经验主张和研究动机。检查 `papers[].text[start:end]` 是否逐字等于 `quote` |
+| [形式化](paper2kb/formalize.py) | 将可支持的定义编译为 `fm_rules.json` | 2 个受限算子，3 个任务绑定。`references` 存原文依据，`operators` 记录本地适配，`skipped` 说明未编译原因 |
+| [双任务评估](paper2kb/pipeline.py) | 本次生成的规则包、合成图像，输出 `report.html`、`report.json` 和 `oof.csv` | 同折比较加入规则前后的结果。缺少某个算子的定义时，该算子不会入模；任务没有可用规则时只报告基线 |
+
+以纹理对比度为例，[Kushol 等的 MRI 论文](papers/PMC10527875.md) 在 Methods 的 `[4078, 4220)` 给出按共生矩阵频数加权的灰度平方差定义。[另一篇核表型论文](papers/PMC13706527.md) 使用 32 级灰度并报告加入纹理没有提高其 ROC-AUC。后者能证明用过该方法，不能替代公式或证明这里的任务会受益。本地演示选择 16 级、间距 1 像素和水平、垂直两个方向，这些参数不冒充文献结论。
+
+可用[单独留出的论文](tests/fixtures/holdout/PMC5763576.md) 检查规则是否真的来自输入。该文的细胞长宽比不是细胞核宽长比。以下命令能抽出可回查的主张，但不会编译两个算子，因而只有基线：
+
+```bash
+python3 -B -m paper2kb.pipeline --papers tests/fixtures/holdout --out outputs/holdout
+```
+
+## 怎么读合成结果？
 
 **这组数字来自合成图，不是真实实验成绩。** [生成器](paper2kb/synthetic.py) 用不同随机流生成纹理、椭圆和带噪声的标签。图案与标签受共同的模拟变量影响。默认种子为 `42`，程序从像素提取灰度均值和标准差，再比较同一批折外预测。示例在该版本下的输出如下。
 
@@ -21,9 +38,12 @@ python3 -B -m paper2kb.demo
 
 B 的第 0 折误差反而增加约 0.246 个百分点。先看各折，再看汇总。`report.json` 保存运行配置、代码和图像摘要、规则出处、拒用原因、分组协议和指标。`oof.csv` 每行是一条样本在一个对照组的折外预测，含标签、预测、绝对误差和 A 的误分类标记。
 
-想检查 B 的改善有多少来自核宽长比，可固定种子，只保留纹理，再对比同一折的 `with_rules`。此时双通道灰度基线不变，额外加入的只有 Actin 纹理。`report.json` 的 `tasks.B.protocol.included_rules` 列出实际入模规则，`measurements` 中的 `usage` 和 `included_folds` 区分已入模、未选择、无可用测量和仅核对。`--out` 和 `--export-example` 都要求全新目录。
+`report.json` 的 `tasks.B.protocol.included_rules` 列出实际入模规则，`measurements` 中的 `usage` 和 `included_folds` 区分已入模、未选择、无可用定义或测量和仅核对。`--out` 和 `--export-example` 都要求全新目录。
+
+只调试影像侧时，保留 `paper2kb.demo` 兼容入口。它固定使用[手工示例目录](examples/feature_rules.json)，不读取 `papers/`。以下两次运行可单独检查去除核宽长比的影响。使用相同种子，B 的双通道灰度基线不变，`texture` 只额外加入 Actin 纹理。
 
 ```bash
+python3 -B -m paper2kb.demo
 python3 -B -m paper2kb.demo --seed 42 --rules texture --out outputs/texture-only
 python3 -B -m unittest discover -s tests
 ```
@@ -34,9 +54,23 @@ python3 -B -m unittest discover -s tests
 
 [架构和阶段接口](docs/architecture.md) · [原尺寸架构图](docs/architecture.svg) · [任务卡草案](examples/targets.draft.json)
 
-- 想改图像特征，先看 [pixels.extract](paper2kb/pixels.py)。想追溯规则，先看 [catalog.load_catalog](paper2kb/catalog.py) 和 [规则算子](paper2kb/rules.py)。程序读取人工整理的论文方法，不自动抽取全文。
+- 想改上游，先看[投递格式](papers/README.md)和[论文链路测试](tests/test_paper_pipeline.py)。抽取器按术语、句式与章节产生候选，不按论文编号匹配。精确引文能排除引文编造，不能保证语义归类正确。没有 PDF 解析或联网检索。`paper2kb.extraction` 是旧通用审核的独立数值回放，不参与此流程。
+- 想增加新测量，先定义原文识别条件、单位和拒用规则，再实现 [pixels.extract](paper2kb/pixels.py) 和[受限算子](paper2kb/rules.py)，最后在 `formalize.ADAPTATIONS` 登记任务、通道及本地假设。不执行论文或模型输出中的代码，不把效果主张编译成预测特征。
 - 想增加对照，先看 [demo](paper2kb/demo.py) 如何区分基线与规则输入，再看 [imaging.run](paper2kb/imaging.py) 的分组训练。改报告看 [demo_report](paper2kb/demo_report.py)。用 [集成测试](tests/test_demo.py) 验证可复现性和数据边界。
 - **真实增益仍是证据不足（`hold / insufficient`）。** 同学接手后应先核实授权、分组、通道和判定门槛，再以 A 的缺图基线和 B 的双通道基线核对影像输入。真实测量的尺度校准、分割质控、真人双审、规则正式接入及独立验证尚未完成。不能从合成分数决定扩库或联合训练。
+
+## 切换本机模型与复核
+
+默认 `--extractor offline` 只做启发式抽取。若同机已有 vLLM 或 Ollama 的 OpenAI 兼容服务，可将 `MODEL` 设为服务已加载的模型名，按实际端口设置 `--base-url`。以下命令会逐段发送指定目录的论文正文和章节，仅支持本机 HTTP 回环地址；不下载或启动模型，也不会发送图像、标签和审核记录。
+
+```bash
+python3 -B -m paper2kb.pipeline --papers papers --out outputs/local-model \
+  --extractor local-chat --base-url http://127.0.0.1:8000/v1 --model "$MODEL"
+```
+
+`LocalChat` 使用 `/v1/chat/completions`。新增后端只需实现 `config` 和 `extract(paragraph, section)`，返回带 `kind`、`concept`、`quote`、`start` 和 `end` 的候选。后端返回段内 Unicode 偏移，程序核验后转换到文献坐标。接口错误、越界、引文不符或额外字段都会阻止本次输出，不静默改用离线抽取。
+
+默认 `fm_rules.json` 中的 `review_status` 为 `candidate`。两人独立核对原文、公式、本地假设和拒用条件后，使用原输入和配置、全新输出目录，另传 `--reviews` 指向本地 JSON 数组。每条记录须有不同的 `reviewer`、`human: true`、`independent: true`、`decision: "approve"` 和本次包的 `binding_sha256`。缺票、分歧或绑定过期均不能通过；来源或实现变化须重新核对。审核记录是本地声明，不是身份认证。即便状态为 `approved`，也只表示规则包复核通过，**不解锁真实影像预测**。
 
 ## 用合成文件验收本地接口
 

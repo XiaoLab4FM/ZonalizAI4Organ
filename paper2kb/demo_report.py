@@ -43,6 +43,9 @@ def _measurement_notes(result):
         if usage == "audit_only":
             yield f"{label}：仅核对，不入模。未评估规则适用性。"
             continue
+        if usage == "no_definition":
+            yield f"{label}：本次文献没有编译出对应规则，未入模。"
+            continue
         state = {"not_selected": "未选择，不入模", "unavailable": "训练折无测量，不入模",
                  "included": f"已入模 {len(detail['included_folds'])}/{result['protocol']['fold_count']} 折"}
         yield f"{label}：可计算 {detail['usable_rows']}/{result['n']} 行，{state[usage]}。"
@@ -50,6 +53,8 @@ def _measurement_notes(result):
 
 def summary(report):
     lines = [_mode(report) + " | hold · 非独立验证"]
+    if "upstream" in report:
+        lines.append(_pipeline_summary(report["upstream"]))
     for task, result in report["tasks"].items():
         if result["status"] == "blocked":
             lines.append(task + " blocked: " + result["blockers"][0])
@@ -60,8 +65,10 @@ def summary(report):
             lines.append(f"  {arm:<20} {fmt(scores['overall'][metric])}  {_arm(result, arm)}")
         if result["comparison"]:
             lines.append(f"  加规则改善量 {fmt(result['comparison']['gain'], True)}（正值为改善）")
-        else:
+        elif report["mode"] == "local":
             lines.append("  文件输入不启用未复核规则对照。")
+        else:
+            lines.append("  当前任务无可用规则，仅运行基线。")
         lines.extend(f"  {line}" for line in _measurement_notes(result))
     return "\n".join(lines)
 
@@ -104,7 +111,8 @@ def _card(task, result, images):
         count = sum(v["images"] for v in result["measurements"].values())
         lines.append(f"<small>示例取自同一{'孔' if task == 'A' else '视野'} · 共 {count} 张合成图</small>")
     if not comp:
-        lines.append("<p>文件输入仅比较影像基线。未复核规则不参与预测。</p>")
+        lines.append("<p>没有匹配的文献规则，仅运行基线。</p>" if images else
+                     "<p>文件输入仅比较影像基线。未复核规则不参与预测。</p>")
     else:
         base = comp["baseline"]
         scores = result["metrics"]
@@ -175,10 +183,52 @@ i{display:block;position:absolute;height:100%;background:#038579}i[style^=right]
 strong{width:74px;text-align:right}.overflow{overflow-x:auto}table{width:100%;border-collapse:collapse;
 text-align:right;white-space:nowrap;font-size:14px;margin:10px 0}td,th{padding:8px;border-bottom:1px solid #e3eaee}
 td:first-child,th:first-child{text-align:left}thead{background:#f2f6f8}summary{cursor:pointer;margin:10px 0}
-pre{white-space:pre-wrap;overflow-wrap:anywhere}h3{font-size:16px;margin-bottom:0}
+pre,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}h3{font-size:16px;margin-bottom:0}
+blockquote{margin:8px 0;padding:12px 16px;border-left:3px solid #91b6ae;background:#f5f9f9}
 @media(max-width:780px){.cards{grid-template-columns:1fr}main{padding:16px 10px}
 article,section{padding:14px}.gallery,.scores{gap:6px}img,figure span{width:56px;height:56px;line-height:56px}}
 """
+
+
+def _pipeline_summary(upstream):
+    counts = upstream["claims"]
+    return (f"论文 {upstream['papers']} 篇 · 测量候选 {counts['measurement_definition']} 条 · "
+            f"经验主张 {counts['empirical_claim']} 条 · 研究动机 {counts['motivation']} 条 · "
+            f"算子 {upstream['operators']} 个 · 任务绑定 {upstream['task_bindings']} 项 · "
+            f"{upstream['review_status']}")
+
+
+def _provenance(catalog, upstream):
+    basis = {"named_method_only": "原文仅指明方法，公式来自本地实现",
+             "explicit_squared_difference": "原文包含平方差定义",
+             "explicit_ratio": "原文给出宽长比"}
+    out = ["<section><h2>原文证据与本地假设</h2>",
+           f"<p>复核状态：{catalog['review_status']}。只在合成数据中做对照，不代表研究或临床验证。</p>"]
+    if not catalog["operators"]:
+        out.append("<p>没有定义符合当前算子协议。报告仅展示基线，未补入预设示例。</p>")
+    for name, entry in catalog["operators"].items():
+        assumptions = entry["local_assumptions"]
+        out.append(f"<h3>{escape(name)}</h3><p>本地计算：{escape(catalog['formulas'][name])}。"
+                   f"{escape(assumptions['aggregation'])}{escape(assumptions['scale'])}</p>")
+        for index, cid in enumerate(entry["claim_ids"]):
+            ref = catalog["references"][cid]
+            license_label = escape(ref["license"])
+            if ref["license_url"] == "https://creativecommons.org/licenses/by/4.0/":
+                license_label = f'<a href="{ref["license_url"]}" rel="noreferrer">{license_label}</a>'
+            out.append(f'<details{" open" if not index else ""}><summary>{basis[ref["basis"]]} · '
+                       f'{escape(ref["section"])} [{ref["start"]}, {ref["end"]})</summary>'
+                       f'<blockquote>{escape(ref["quote"])}</blockquote>'
+                       f'<p><a href="{escape(ref["url"])}" rel="noreferrer">{escape(ref["locator"])}</a>'
+                       f'<br>{escape(", ".join(ref["authors"]))} · {license_label} · 节选</p></details>')
+    if upstream["cautions"]:
+        out.append("<h3>需回读的原文：未见改善、下降或负相关</h3>"
+                   "<p>这些是措辞线索，不是因果结论，也不意味着对本项目任务无效。下列引文没有编译成规则。</p>")
+        for claim in upstream["cautions"]:
+            out.append(f'<details><summary>{escape(claim["concept"])} · {escape(claim["paper_id"])} '
+                       f'[{claim["start"]}, {claim["end"]})</summary>'
+                       f'<blockquote>{escape(claim["quote"])}</blockquote><p>{escape(claim["title"])}<br>'
+                       f'{escape(", ".join(claim["authors"]))} · {escape(claim["license"])} · 节选</p></details>')
+    return "".join(out) + "</section>"
 
 
 def _html(report, images):
@@ -189,6 +239,8 @@ def _html(report, images):
            f'<title>{title} · ZonalizAI4Organ</title><style>{STYLE}</style><main>',
            f'<header>ZonalizAI4Organ　/　影像对照<mark>{_mode(report)} · HOLD</mark></header>',
            f'<h1>{title}</h1>']
+    if "upstream" in report:
+        out.append(f'<p>{_pipeline_summary(report["upstream"])}</p>')
     if images:
         out.append("<p>图像和标签由 synthetic.demo 生成，共享模拟因素。样本数和折外成绩都来自这次合成运行，不能推断真实收益。</p>")
     else:
@@ -203,12 +255,16 @@ def _html(report, images):
     for task, result in tasks.items():
         if result["status"] != "blocked":
             out.append(_table(task, result))
-    out.append("<section><h2>规则来源与复核状态</h2><p>只核对人工整理的文献方法，未自动抽取全文。"
-               "两条候选规则均未经双人复核，不能据此决定是否用于正式预测。</p>")
-    for key, rule in catalog["rules"]["B"].items():
-        ref = catalog["references"][rule["claim_id"]]
-        out.append(f'<h3>{escape(key)}</h3><p>{escape(catalog["formulas"][key])}<br>'
-                   f'<a href="{escape(ref["url"])}" rel="noreferrer">{escape(ref["locator"])}</a></p>')
+    if "upstream" in report:
+        out.append(_provenance(catalog, report["upstream"]))
+        out.append("<section>")
+    else:
+        out.append("<section><h2>规则来源与复核状态</h2><p>只核对人工整理的文献方法，未自动抽取全文。"
+                   "两条候选规则均未经双人复核，不能据此决定是否用于正式预测。</p>")
+        for key, rule in catalog["rules"]["B"].items():
+            ref = catalog["references"][rule["claim_id"]]
+            out.append(f'<h3>{escape(key)}</h3><p>{escape(catalog["formulas"][key])}<br>'
+                       f'<a href="{escape(ref["url"])}" rel="noreferrer">{escape(ref["locator"])}</a></p>')
     config = json.dumps(report["config"], indent=2, ensure_ascii=False)
     out.append(f"<details><summary>配置与版本 · {escape(catalog['catalog_version'])}</summary>"
                f"<pre>{escape(config)}</pre></details></section></main></html>")
