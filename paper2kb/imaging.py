@@ -12,6 +12,7 @@ import math
 from collections import Counter
 from itertools import groupby
 from operator import mul
+from statistics import median
 
 from . import evidence
 from .predictions import L2, STEPS, _fixed_folds, _numeric, _predict, _require, _sigmoid
@@ -179,12 +180,32 @@ def _summarize(records, arm, binary):
     return metrics
 
 
-def _evaluate(data):
+def _add_candidates(train, valid, candidates, x_train, x_valid):
+    """Fit missing-value handling on this training fold, never on the full cohort."""
+    centers = {}
+    for name in sorted(candidates[train[0]["id"]]):
+        values = [candidates[r["id"]][name] for r in train]
+        observed = [v for v in values if v is not None]
+        if observed:
+            centers[name] = math.fsum(observed) / len(observed)
+
+    def augment(rows, vectors):
+        for row, vector in zip(rows, vectors):
+            extra = candidates[row["id"]]
+            yield vector | {f"rule:{k}": mean if extra[k] is None else extra[k]
+                            for k, mean in centers.items()}
+
+    return list(augment(train, x_train)), list(augment(valid, x_valid)), centers
+
+
+def _evaluate(data, *, explore=False, demo_rules=None):
     _require(data["task"] in ("A", "B") and type(data["synthetic"]) is bool,
              "expected one imaging task and explicit synthetic flag")
     _require(not set(data).intersection({"overlap", "evidence", "predictions", "claims", "tasks"}),
              "imaging baselines cannot substitute for a fixed-fold X/R/K/P/S comparison")
     binary = data["task"] == "A"
+    _require(demo_rules is None or (explore and data["synthetic"] is True),
+             "unreviewed rules are restricted to synthetic comparisons")
     key = "lineage" if binary else data["group_by"]
     _require(key in (("lineage",) if binary else ("spot", "batch")), "unsupported grouping")
     samples = data["samples"]
@@ -232,7 +253,27 @@ def _evaluate(data):
         else:
             features[row["id"]] = _spot(row, widths)
             _require(spot_folds.setdefault(row["spot"], fold) == fold, "spot crosses folds")
+            if explore:
+                arms = features[row["id"]]
+                both = arms["dapi_actin_ridge"]
+                arms.update(train_median={}, **{
+                    channel + "_ridge": {k: v for k, v in both.items() if k.startswith(channel + ":")}
+                    for channel in ("dapi", "actin")
+                })
     arms = tuple(features[rows[0]["id"]])
+    if explore:
+        protocol.update(standardization="train_only", vector_widths=widths, tuning_trials=0,
+                        candidate_arm=demo_rules is not None)
+    if demo_rules is not None:
+        baseline = "mask_image_lr" if binary else "dapi_actin_ridge"
+        _require(baseline in arms and set(demo_rules) == set(features),
+                 "expected paired image and candidate rows")
+        names = set(demo_rules[rows[0]["id"]])
+        _require(names and all(set(cols) == names and all(v is None or _numeric(v)
+                 for v in cols.values()) for cols in demo_rules.values()), "invalid candidate matrix")
+        protocol.update(candidate_baseline=baseline, rule_train_means={},
+                        missing_rules="train_mean; omit if no training measurement")
+        arms += ("with_rules",)
     oof = []
     for fold in sorted(set(folds.values())):
         train = [r for r in rows if folds[r[key]] != fold]
@@ -242,11 +283,16 @@ def _evaluate(data):
                  f"fold {fold} not estimable: single-class training set")
         outputs = {}
         for arm in arms:
-            if arm == "train_prevalence":
-                outputs[arm] = [sum(labels) / len(labels)] * len(valid)
+            if arm in ("train_prevalence", "train_median"):
+                value = sum(labels) / len(labels) if binary else median(labels)
+                outputs[arm] = [value] * len(valid)
                 continue
-            x_train = [features[r["id"]][arm] for r in train]
-            x_valid = [features[r["id"]][arm] for r in valid]
+            base = baseline if arm == "with_rules" else arm
+            x_train = [features[r["id"]][base] for r in train]
+            x_valid = [features[r["id"]][base] for r in valid]
+            if arm == "with_rules":
+                x_train, x_valid, centers = _add_candidates(train, valid, demo_rules, x_train, x_valid)
+                protocol["rule_train_means"][str(fold)] = centers
             outputs[arm] = (_logistic(x_train, labels, x_valid) if binary else
                             _predict(x_train, labels, x_valid, "mae"))
             _require(all(map(_numeric, outputs[arm])), "non-finite prediction")
@@ -273,14 +319,14 @@ def _evaluate(data):
     return report
 
 
-def run(data: dict) -> dict:
+def run(data: dict, *, explore=False, demo_rules=None) -> dict:
     """Return one paired OOF table, or an explicit refusal without partial scores."""
     result = {"status": "blocked", "task": data.get("task"), "synthetic": data.get("synthetic"),
               "blockers": [], "oof": [], "metrics": {}}
     try:
-        result.update(_evaluate(data))
+        result.update(_evaluate(data, explore=explore, demo_rules=demo_rules))
     except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as error:
         result["blockers"].append(f"invalid imaging protocol: {error}")
         return result
-    result["status"] = "synthetic" if data["synthetic"] else "passed"
+    result["status"] = "synthetic" if data["synthetic"] else ("exploratory" if explore else "passed")
     return result

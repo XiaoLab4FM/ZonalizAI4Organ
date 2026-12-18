@@ -2,24 +2,72 @@
 
 项目要检验：在相同影像、分组和计算预算下，论文里的测量规则能否改善预测？FM 指**有出处、可计算的形式化模型**。两项任务分别评估，先做 iPSC-CM，再做 MSC。可共用测量公式，不共用标签或预测器。
 
-**当前结论是证据不足（`hold / insufficient`）。** 已实现清单核对、缺图基线、预提取向量评估和候选规则计算。原图处理、规则接入预测、真人双审和独立验证尚未完成。通用流程的合成演示不代表真实任务受益。暂不扩库、不联合训练、不升级硬件。
+## Linux 上先看一次完整对照
 
-## 接手先跑这两条命令
-
-在仓库根目录使用 Python 3.12.3（已测试版本），只需标准库，无需联网、GPU 或私有数据。
+在仓库根目录运行。默认只用 Python 标准库和 CPU（已验证 Python 3.12.3），不联网，不需要 GPU、模型权重或本地实验数据。
 
 ```bash
-python3 -B -m unittest discover -s tests
-python3 -B -m paper2kb examples/smoke.json
+python3 -B -m paper2kb.demo
 ```
 
-测试应返回 `OK`。演示应返回 `targets.status: synthetic`、`evidence.passed: false` 和 `decision.action: hold`。这里的 `hold` 是预期行为：合成记录不能通过真人复核。
+终端会打印各组指标和报告位置。首次运行后用浏览器打开 `outputs/demo/report.html`。这一个文件就包含合成图、对照、逐折差异、公式和文献出处，可离线查看。重复运行会另建 `outputs/demo-2/` 等目录，不覆盖已有文件。
 
-接着读[架构、阶段接口与验收顺序](docs/architecture.md)，对照[任务卡草案](examples/targets.draft.json)。先用合成数据核对接口；获得相应授权后才能在指定环境核对清单或处理原图。清单授权不包含影像授权。私有输入、映射、测量记录和报告只留在获准环境，不能提交。仓库内的 `local/` 已忽略，但忽略规则不能代替提交前检查。
+**这组数字来自合成图，不是真实实验成绩。** [生成器](paper2kb/synthetic.py) 用不同随机流生成纹理、椭圆和带噪声的标签。图案与标签受共同的模拟变量影响。默认种子为 `42`，程序从像素提取灰度均值和标准差，再比较同一批折外预测。示例在该版本下的输出如下。
+
+| 合成任务 | 不加规则 | 增加候选规则 | 改善量 |
+|---|---|---|---|
+| A：30 孔、12 个谱系、106 张明场图 | 灰度特征加四日有图记录，平衡准确率 0.4864 | 再加纹理对比度，0.8054 | +0.3190 |
+| B：32 个视野、8 个批次 | DAPI 和 Actin 双通道，MAE 12.2723 个百分点 | 再加核宽长比和纹理对比度，10.1403 个百分点 | 下降 2.1320 个百分点 |
+
+B 的第 0 折误差反而增加约 0.246 个百分点。先看各折，再看汇总。`report.json` 保存运行配置、代码和图像摘要、规则出处、拒用原因、分组协议和指标。`oof.csv` 每行是一条样本在一个对照组的折外预测，含标签、预测、绝对误差和 A 的误分类标记。
+
+想检查 B 的改善有多少来自核宽长比，可固定种子，只保留纹理，再对比同一折的 `with_rules`。此时双通道灰度基线不变，额外加入的只有 Actin 纹理。`report.json` 的 `tasks.B.protocol.included_rules` 列出实际入模规则，`measurements` 中的 `usage` 和 `included_folds` 区分已入模、未选择、无可用测量和仅核对。`--out` 和 `--export-example` 都要求全新目录。
+
+```bash
+python3 -B -m paper2kb.demo --seed 42 --rules texture --out outputs/texture-only
+python3 -B -m unittest discover -s tests
+```
+
+## 架构与修改入口
+
+![双任务影像实验架构](docs/architecture.svg)
+
+[架构和阶段接口](docs/architecture.md) · [原尺寸架构图](docs/architecture.svg) · [任务卡草案](examples/targets.draft.json)
+
+- 想改图像特征，先看 [pixels.extract](paper2kb/pixels.py)。想追溯规则，先看 [catalog.load_catalog](paper2kb/catalog.py) 和 [规则算子](paper2kb/rules.py)。程序读取人工整理的论文方法，不自动抽取全文。
+- 想增加对照，先看 [demo](paper2kb/demo.py) 如何区分基线与规则输入，再看 [imaging.run](paper2kb/imaging.py) 的分组训练。改报告看 [demo_report](paper2kb/demo_report.py)。用 [集成测试](tests/test_demo.py) 验证可复现性和数据边界。
+- **真实增益仍是证据不足（`hold / insufficient`）。** 同学接手后应先核实授权、分组、通道和判定门槛，再以 A 的缺图基线和 B 的双通道基线核对影像输入。真实测量的尺度校准、分割质控、真人双审、规则正式接入及独立验证尚未完成。不能从合成分数决定扩库或联合训练。
+
+## 用合成文件验收本地接口
+
+以下命令只需要本项目生成的示例。第一条将同一批合成栅格写成 PGM，并生成 `paper2kb.images.v1` 清单；第二条从清单读取文件，验证真实输入将经过的代码路径。
+
+```bash
+python3 -B -m paper2kb.demo --export-example local/demo-files --out outputs/example
+python3 -B -m paper2kb.demo --allow-local --manifest local/demo-files/manifest.json --out outputs/local-check
+```
+
+应看到相同的基线指标。**所有文件输入都禁用 `with_rules`，不在报告嵌入图片。** 清单中的 `synthetic` 只是来源声明，不能解锁规则增强对照。真实文件没有经过尺度校准时只算灰度基线，不能把未评估的规则覆盖率写成 0%。
+
+## 已获授权后，怎样接真实开发集？
+
+清单授权不包含影像授权。未取得所需权限时请停在合成示例。以下命令不授予任何新权限。真实清单含敏感路径、分组和标签，**必须留在获准的数据目录**。所有图像路径都相对于清单父目录，禁止绝对路径、`..`、越界链接和同一任务内重复引用同一文件。报告目录必须在清单目录之外。报告不输出原始样本编号、组名、路径或图像，但包含按输入顺序编号的标签和预测，仍然不能提交或外传。
+
+已有清单可直接运行最后一条。否则在获准环境中设置变量：`MANIFEST` 指向尚不存在的清单文件，其父目录必须已存在且包含全部图像；`REPORT_DIR` 指向新的报告目录。A 单独运行时提供工作簿 `XLSX` 和既定映射 `TRACK_FOLDS`，不需要 B。
+
+```bash
+python3 -B -m paper2kb.prepare --allow-local --xlsx "$XLSX" --track-folds "$TRACK_FOLDS" --out "$MANIFEST"
+python3 -B -m paper2kb.demo --allow-local --manifest "$MANIFEST" --out "$REPORT_DIR"
+```
+
+- A 用工作簿「逐图索引」S 列，路径相对工作簿。只取 D0–D3；单日多图先取日均值，再对有图日等权平均。`--track-folds -` 可从标准输入读映射。
+- 要同时处理 B，在 `prepare` 命令中加 `--msc "$MSC" --msc-root "$MSC_ROOT" --batch-folds "$BATCH_FOLDS"`。只跑 B 时去掉 `--xlsx` 和 `--track-folds`。CSV 的 `CH1_path`、`CH2_path` 分别为相对 `MSC_ROOT` 的 DAPI、Actin 图像。`fraction_detectable_snr3` 接收 0 至 1 的比例，程序乘以 100 再评估。`BATCH_FOLDS` 是批次名到从 0 开始的连续整数折号的 JSON 映射。缺少批次、供者或折号时，B 无法验收，已完成的 A 仍输出。
+- 标准库支持 8 位 PGM（P2/P5，最大值 255）。JPEG、TIFF、PNG 需另装 Pillow，只接受单帧 8 位灰度 `L`，不自动选择通道或转换位深。
+- `demo` 退出码 `0` 表示所选任务均运行完成，`1` 表示有任务受阻，查看报告中的 `blockers`，`2` 表示参数或输入输出错误。运行成功不表示已通过研究验收。
 
 ## 项目任务草案：哪些信息已经明确？
 
-**A：iPSC-CM，只跑清单缺图基线，不读取图像。** 在 D3 结束时，只用清单中 D0–D3 各日有无明场图像的四位掩码。不能把 ID、路径、谱系、条件、标签或未来记录送入预测器。按孔汇总 D10 及以后的有效记录：至少一次跳动为阳性；有有效记录且全为 0 才是阴性；全空为未知。D10 是观察起点，不是终点。
+**A：iPSC-CM，清单基线不读取图像。** 在 D3 结束时，基线只用清单中 D0–D3 各日有无明场图像的四位掩码。不能把 ID、路径、谱系、条件、标签或未来记录送入预测器。按孔汇总 D10 及以后的有效记录：至少一次跳动为阳性；有有效记录且全为 0 才是阴性；全空为未知。D10 是观察起点，不是终点。
 
 固定四折依次有 2、3、4、3 个谱系，对应 8、6、11、5 孔。谱系只用于分组，不能从折大小反推分配。分类阈值为 0.5，报告 ROC-AUC、平衡准确率、灵敏度、特异度和 Brier 分数。尚未指定唯一主指标；0.5 也不是最小有用增益 `delta`。
 
@@ -37,7 +85,7 @@ python3 -B -m paper2kb examples/smoke.json
 - B：可选按视野计算的 MAE，改善量为基线减新方案，单位是百分点。先用独立质控样本核对标注重复性，再看误差缩小多少才会改变复测决策。例如平均绝对误差至少下降 1 个百分点才有用，就预先写 `delta = 1`，不写成相对下降 1%。跨批次验证还需要独立批次。
 - 每次更新的复核上限：对每项任务分别取「可用人时」与「预算金额 ÷ 每人时成本」中的较小值。例如可用 5 人时，预算 400 元，每人时 100 元，上限就是 4 人时。两人复核、分歧裁决和任务适配均计时；共享部分按事先约定分摊，只计一次。只有实际总人时低于分别复核的总和，才能说节省了人力。
 
-## 入口一：核对本机清单
+## 独立入口一：只核对清单，不读原图
 
 在获准环境中将 `XLSX`、`MSC` 设为本机清单路径，`TRACK_FOLDS` 设为本地任务说明对应的映射文件路径。`--track-folds -` 从标准输入读取单个 UTF-8 JSON 对象。键为 Track 编号的数字字符串，保留前导零；值为 0–3 的整数折号。不要根据标签或折大小重新分配。清单、映射原值和输出均不得提交。
 
@@ -51,13 +99,13 @@ python3 -B -m paper2kb.manifests --xlsx "$XLSX" --track-folds - --msc "$MSC" < "
 
 A 的缺图基线协议：仅在训练折拟合标准化参数（标准差按 `ddof=0` 计算），用带 L2 惩罚的逻辑回归，固定 `C=1`，截距不受惩罚，参数从零开始用 Newton 法求解，不调参。评估折只有一个类别时，ROC-AUC 和平衡准确率不可估，不能记为 0。四日都有图的结果从原折外预测（OOF）中筛选，不在子集上重训。此时同一折内掩码相同，汇总 AUC 不能说明模型能在折内区分这些孔。
 
-## 入口二：用合成数据演示通用流程
+## 独立入口二：通用证据审核，不运行影像对照
 
-开头命令使用的[合成示例](examples/smoke.json) 每项任务只有 4 个独立单位。两项都命中 F，只有 A 命中 G，只有 B 命中 H。每个训练折内，G、H 在对应任务中的命中次数都与 F 相同，因此可以比较移除共享主张和移除同频主张的影响。演示用文本哈希代替冻结编码器，不生成合格的复核快照。
+`python3 -B -m paper2kb examples/smoke.json` 使用的[合成示例](examples/smoke.json) 每项任务只有 4 个独立单位。两项都命中 F，只有 A 命中 G，只有 B 命中 H。每个训练折内，G、H 在对应任务中的命中次数都与 F 相同，因此可以比较移除共享主张和移除同频主张的影响。演示用文本哈希代替冻结编码器，不生成合格的复核快照。预期 `targets.status: synthetic`、`evidence.passed: false` 和 `decision.action: hold`。
 
 `python3 -B -m paper2kb -` 可从标准输入读取 JSON。[集成测试](tests/test_pipeline.py) 通过这个入口在内存中验证整个流程。测试中的审核记录、费用和向量都是模拟值，不是真人复核或实测结果。
 
-## 入口三：逐条计算候选形式规则
+## 独立入口三：逐条验算候选规则
 
 [规则示例](examples/feature_rules.json) 包含合成的 `rule` 和 `row` 配对。以下命令逐条核对适用范围、测量来源和单位，不读取清单或图像：
 

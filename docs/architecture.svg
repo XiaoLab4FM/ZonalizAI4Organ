@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1480"
+     viewBox="0 0 1360 1480" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">ZonalizAI4Organ：论文测量规则与双任务影像实验</title>
+  <desc id="desc">默认在内存中合成图像，按谱系对 iPSC-CM 逐孔预测，按批次对 MSC 逐视野估计。仅内存合成实验比较加规则前后的折外成绩。文件输入只评估基线，真实影像未校准时规则覆盖率未知。原始清单核对与通用文献审核是两个独立入口。尚未验证真实增益或医学收益。</desc>
+  <style>
+    text { font-family: "Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","WenQuanYi Micro Hei","Droid Sans Fallback",sans-serif;
+           font-size: 24px; fill: #1d354d; }
+    .title { font-size: 39px; font-weight: 700; fill: #fff; }
+    .head { font-size: 29px; font-weight: 700; }
+    .strong { font-weight: 700; }
+    .code { font-family: "DejaVu Sans Mono",Consolas,monospace; font-size: 22px; }
+    .white { fill: #fff; }
+    .blue { fill: #135494; }
+    .teal { fill: #00685e; }
+    .amber { fill: #873f08; }
+    .muted { fill: #455e74; }
+    .box { fill: #fff; stroke: #b7c8d7; stroke-width: 2; }
+    .link { fill: none; stroke: #405e78; stroke-width: 4; }
+    .rule { stroke: #c8d6e1; stroke-width: 2; }
+  </style>
+  <rect width="1360" height="1480" fill="#f4f8fb"/>
+  <g id="entry">
+    <rect width="1360" height="144" fill="#102c46"/>
+    <text x="40" y="62" class="title">ZonalizAI4Organ  ·  论文测量规则与双任务影像实验</text>
+    <text x="42" y="112" class="code white">python3 -B -m paper2kb.demo</text>
+    <text x="1320" y="112" text-anchor="end" class="white">默认离线运行　｜　两项任务各自训练、各自评估</text>
+  </g>
+
+  <!-- The pixel branch feeds baselines directly. Only measurements go to rules. -->
+  <g id="inputs">
+    <rect x="40" y="176" width="396" height="244" rx="16" class="box"/>
+    <text x="64" y="222" class="head">影像输入　<tspan class="blue">二选一</tspan></text>
+    <text x="64" y="267" class="strong blue">默认：内存合成图像与标签</text>
+    <text x="64" y="301" class="code muted">synthetic.demo(seed)</text>
+    <path d="M64 321H412" class="rule"/>
+    <text x="64" y="358" class="strong teal">获准后：本地清单与原图</text>
+    <text x="64" y="393" class="muted">prepare 可将索引转为清单</text>
+  </g>
+  <g id="pixels">
+    <rect x="482" y="176" width="396" height="244" rx="16" class="box"/>
+    <text x="506" y="222" class="head">pixels  ·  读取与提取</text>
+    <text x="506" y="267">文件由 read_image 读取</text>
+    <text x="506" y="312">extract 计算灰度均值和标准差</text>
+    <text x="506" y="357">尺度适用时提取灰度邻接对</text>
+    <text x="506" y="393">或估算 DAPI 亮区的宽和长</text>
+  </g>
+  <g id="paper2fm">
+    <rect x="924" y="176" width="396" height="244" rx="16" class="box"/>
+    <text x="948" y="222" class="head">paper2fm  ·  候选规则</text>
+    <text x="948" y="267">catalog 载入已整理的规则</text>
+    <text x="948" y="312">按 claim_id 追溯文献出处</text>
+    <text x="948" y="357" class="strong blue">仅内存合成：rules.evaluate</text>
+    <text x="948" y="393">返回计算记录或拒用原因</text>
+  </g>
+  <g fill="#405e78">
+    <path d="M436 298H468 M680 420V448" class="link"/>
+    <path d="M481 298l-16 -9v18z M680 460l-9 -16h18z"/>
+    <path d="M878 298H910 M1122 420V448" stroke="#135494" stroke-width="4" stroke-dasharray="7 5"/>
+    <path d="M923 298l-16 -9v18z M1122 460l-9 -16h18z" fill="#135494"/>
+  </g>
+
+  <g id="comparison-policy">
+    <rect x="40" y="462" width="1280" height="124" rx="16" fill="#e0eefb" stroke="#94badd" stroke-width="2"/>
+    <path d="M322 482V566" stroke="#94badd" stroke-width="2"/>
+    <text x="181" y="517" text-anchor="middle" class="head">imaging.run</text>
+    <text x="181" y="555" text-anchor="middle">同样本、同分组、同折</text>
+    <rect x="346" y="476" width="128" height="42" rx="8" fill="#135494"/>
+    <rect x="346" y="530" width="128" height="42" rx="8" fill="#00685e"/>
+    <text x="410" y="506" text-anchor="middle" class="strong white">内存合成</text>
+    <text x="410" y="560" text-anchor="middle" class="strong white">本地文件</text>
+    <text x="495" y="506">虚线仅用于合成对照：在相同基线上加候选规则，检验程序行为。</text>
+    <text x="495" y="560">只评估基线，不加规则。真实影像未校准时，规则覆盖率未知。</text>
+  </g>
+  <g fill="#405e78">
+    <path d="M350 586V615 M1010 586V615" class="link"/>
+    <path d="M350 626l-9 -16h18z M1010 626l-9 -16h18z"/>
+  </g>
+
+  <g id="task-a">
+    <rect x="40" y="628" width="620" height="342" rx="16" class="box"/>
+    <rect x="64" y="652" width="44" height="44" rx="9" fill="#135494"/>
+    <text x="86" y="684" text-anchor="middle" class="head white">A</text>
+    <text x="126" y="684" class="head blue">iPSC-CM  ·  按孔预测</text>
+    <text x="64" y="735">用 D0–D3 明场图预测 D10 起是否曾跳动</text>
+    <text x="64" y="775" class="strong">按谱系分四折，同孔图像不跨折</text>
+    <path d="M64 798H636" class="rule"/>
+    <text x="64" y="837"><tspan class="strong blue">基线</tspan>　训练折阳性率、四日有图掩码、仅 D3 掩码</text>
+    <text x="136" y="873">仅灰度特征、四日掩码加灰度特征</text>
+    <text x="64" y="910"><tspan class="strong blue">合成</tspan>　在掩码与灰度特征上加明场纹理对比度</text>
+    <text x="64" y="948"><tspan class="strong blue">指标</tspan>　ROC-AUC、平衡准确率、Brier 等</text>
+  </g>
+  <g id="task-b">
+    <rect x="700" y="628" width="620" height="342" rx="16" class="box"/>
+    <rect x="724" y="652" width="44" height="44" rx="9" fill="#135494"/>
+    <text x="746" y="684" text-anchor="middle" class="head white">B</text>
+    <text x="786" y="684" class="head blue">MSC  ·  按视野估计</text>
+    <text x="724" y="735">估计同期 Ki-67 阳性比例，Ki-67 只作标签</text>
+    <text x="724" y="775" class="strong">整批留出，供者或 spot 不跨折，批次不足停评</text>
+    <path d="M724 798H1296" class="rule"/>
+    <text x="724" y="837"><tspan class="strong blue">基线</tspan>　训练折中位数、仅 DAPI、仅 Actin</text>
+    <text x="796" y="873">DAPI 与 Actin 双通道</text>
+    <text x="724" y="910"><tspan class="strong blue">合成</tspan>　双通道加核宽长比和 Actin 纹理对比度</text>
+    <text x="724" y="948"><tspan class="strong blue">指标</tspan>　平均绝对误差（MAE，百分点）</text>
+  </g>
+  <g fill="#405e78">
+    <path d="M350 970V999 M1010 970V999" class="link"/>
+    <path d="M350 1010l-9 -16h18z M1010 1010l-9 -16h18z"/>
+  </g>
+  <g id="reports">
+    <rect x="40" y="1012" width="1280" height="104" rx="16" fill="#183c5b"/>
+    <text x="64" y="1056" class="head white">默认报告目录</text>
+    <text x="64" y="1093" class="code white">outputs/demo/</text>
+    <text x="456" y="1056" text-anchor="middle" class="code white">report.html</text>
+    <text x="456" y="1093" text-anchor="middle" class="white">离线阅读</text>
+    <text x="792" y="1056" text-anchor="middle" class="code white">report.json</text>
+    <text x="792" y="1093" text-anchor="middle" class="white">核对分组与指标</text>
+    <text x="1122" y="1056" text-anchor="middle" class="code white">oof.csv</text>
+    <text x="1122" y="1093" text-anchor="middle" class="white">逐样本核对折外预测</text>
+  </g>
+
+  <!-- Separate entry points. Neither produces inputs for demo automatically. -->
+  <g id="independent">
+    <text x="40" y="1170" class="head">独立入口</text>
+    <text x="196" y="1169" class="muted">这两条路径不会自动向影像实验传递数据或审核结论。</text>
+    <rect x="40" y="1198" width="620" height="164" rx="16" class="box"/>
+    <text x="64" y="1242" class="strong">paper2kb.manifests  ·  原始清单核对</text>
+    <text x="64" y="1288">A：工作簿与 Track 映射，只跑缺图基线。</text>
+    <text x="64" y="1332">B：CSV 只核对比例和分组。两者都不读图。</text>
+    <rect x="700" y="1198" width="620" height="164" rx="16" class="box"/>
+    <text x="724" y="1242" class="strong">paper2kb  ·  通用文献证据审核</text>
+    <text x="724" y="1288">两人独立复核原文与主张连接，分歧交第三人。</text>
+    <text x="724" y="1332">合格才生成证据快照，不自动批准影像规则。</text>
+  </g>
+  <g id="limits">
+    <rect x="40" y="1392" width="1280" height="64" rx="12" fill="#fff0d9"/>
+    <text x="64" y="1434" class="strong amber">尚待验证　候选规则未完成真人双审，真实影像上的预测增益和医学收益均未证实。</text>
+  </g>
+</svg>
