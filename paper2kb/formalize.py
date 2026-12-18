@@ -36,6 +36,7 @@ def _review(bundle, reviews):
     for vote in reviews:
         if (not isinstance(vote, dict) or not rules._text(vote.get("reviewer"))
                 or vote.get("human") is not True or vote.get("independent") is not True
+                or vote.get("status", "approved") != "approved"
                 or vote.get("decision") != "approve"
                 or vote.get("binding_sha256") != bundle["binding_sha256"]):
             raise ValueError("审核不完整、未一致同意或绑定已过期")
@@ -43,6 +44,11 @@ def _review(bundle, reviews):
     if len(people) != 2:
         raise ValueError("审核人不得重复")
     return "approved"
+
+
+def review_template(bundle):
+    return [{"status": "pending", "reviewer": "", "human": False, "independent": False,
+             "decision": None, "binding_sha256": bundle["binding_sha256"]} for _ in range(2)]
 
 
 def _reference(paper, claim):
@@ -58,7 +64,7 @@ def _reference(paper, claim):
             "locator": f"{paper['title']} · {claim['section']} [{claim['start']}, {claim['end']})"}
 
 
-def compile_rules(kb, reviews=None):
+def compile_rules(kb, reviews=None, *, scales=None):
     """No lookup by paper, sample or task ID can create an unsupported rule."""
     body = {k: v for k, v in kb.items() if k != "kb_sha256"}
     if kb.get("schema") != "paper2kb.kb.v1" or _digest(body) != kb.get("kb_sha256"):
@@ -105,8 +111,13 @@ def compile_rules(kb, reviews=None):
         "operators": operators, "rules": templates, "references": references, "formulas": formulas,
         "skipped": skipped, "eligible_for_prediction": False,
         "implementation_sha256": {name: sha256(Path(__file__).with_name(name).read_bytes())
-                                  for name in ("formalize.py", "rules.py", "pixels.py", "demo.py")},
+                                  for name in ("formalize.py", "rules.py", "pixels.py", "demo.py",
+                                               "imaging.py", "image_inputs.py", "ablations.py", "prepare.py")},
     }
+    if scales:
+        bundle["mounted_scales"] = {task: sha256(scale.encode()) if scale else None
+                                    for task, scale in scales.items()}
+        bundle["intensity_mapping"] = "uint8 unchanged; uint16 fixed (value+128)//257"
     bundle["binding_sha256"] = _digest(bundle)
     status = _review(bundle, reviews)
     bundle.update(review_status=status, candidate_only=status != "approved",

@@ -170,7 +170,7 @@ class DemoTests(unittest.TestCase):
         index[0]["S"] = "图像路径（相对本表）"
         for i, row in enumerate(index[1:]):
             if row["F"] <= 3:
-                row["S"] = f"private-day{i}.pgm"
+                row["S"] = f"private-frame{i}.pgm"
                 (self.example / row["S"]).write_bytes(b"P5\n2 2\n255\n" + bytes([i % 256] * 4))
         book = self.example / "private-table.xlsx"
         workbook(book, overview, index)

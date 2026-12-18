@@ -198,14 +198,15 @@ def _add_candidates(train, valid, candidates, x_train, x_valid):
     return list(augment(train, x_train)), list(augment(valid, x_valid)), centers
 
 
-def _evaluate(data, *, explore=False, demo_rules=None):
+def _evaluate(data, *, explore=False, demo_rules=None, controls=None):
     _require(data["task"] in ("A", "B") and type(data["synthetic"]) is bool,
              "expected one imaging task and explicit synthetic flag")
     _require(not set(data).intersection({"overlap", "evidence", "predictions", "claims", "tasks"}),
              "imaging baselines cannot substitute for a fixed-fold X/R/K/P/S comparison")
     binary = data["task"] == "A"
-    _require(demo_rules is None or (explore and data["synthetic"] is True),
-             "unreviewed rules are restricted to synthetic comparisons")
+    allowed = controls is not None and controls.mode in ("approved", "exploratory_unreviewed")
+    _require(demo_rules is None or (explore and (data["synthetic"] is True or allowed)),
+             "unreviewed rules are restricted to synthetic comparisons without explicit exploration")
     key = "lineage" if binary else data["group_by"]
     _require(key in (("lineage",) if binary else ("spot", "batch")), "unsupported grouping")
     samples = data["samples"]
@@ -264,8 +265,9 @@ def _evaluate(data, *, explore=False, demo_rules=None):
     if explore:
         protocol.update(standardization="train_only", vector_widths=widths, tuning_trials=0,
                         candidate_arm=demo_rules is not None)
+    baseline = "mask_image_lr" if binary else "dapi_actin_ridge"
+    extra = {}
     if demo_rules is not None:
-        baseline = "mask_image_lr" if binary else "dapi_actin_ridge"
         _require(baseline in arms and set(demo_rules) == set(features),
                  "expected paired image and candidate rows")
         names = set(demo_rules[rows[0]["id"]])
@@ -273,7 +275,17 @@ def _evaluate(data, *, explore=False, demo_rules=None):
                  for v in cols.values()) for cols in demo_rules.values()), "invalid candidate matrix")
         protocol.update(candidate_baseline=baseline, rule_train_means={},
                         missing_rules="train_mean; omit if no training measurement")
-        arms += ("with_rules",)
+        extra["with_rules"] = demo_rules
+    if controls is not None:
+        extra.update(controls.matrices(rows, binary, demo_rules))
+        protocol["controls"] = {
+            "seed": controls.seed, "mode": controls.mode, "extra_columns": {}, "shuffled_rows": {},
+            "generic": "mean_absolute_gradient", "permutation": "by_availability_train_valid_separate",
+            "missing": "train_mean; omit column without training values",
+        }
+        if binary:
+            protocol["controls"]["slope_missing"] = sum(sum(r["mask"]) < 2 for r in rows)
+    arms += tuple(extra)
     oof = []
     for fold in sorted(set(folds.values())):
         train = [r for r in rows if folds[r[key]] != fold]
@@ -282,20 +294,29 @@ def _evaluate(data, *, explore=False, demo_rules=None):
         _require(not binary or len(set(labels)) == 2,
                  f"fold {fold} not estimable: single-class training set")
         outputs = {}
+        columns = {}
         for arm in arms:
             if arm in ("train_prevalence", "train_median"):
                 value = sum(labels) / len(labels) if binary else median(labels)
                 outputs[arm] = [value] * len(valid)
                 continue
-            base = baseline if arm == "with_rules" else arm
+            base = baseline if arm in extra else arm
             x_train = [features[r["id"]][base] for r in train]
             x_valid = [features[r["id"]][base] for r in valid]
-            if arm == "with_rules":
-                x_train, x_valid, centers = _add_candidates(train, valid, demo_rules, x_train, x_valid)
-                protocol["rule_train_means"][str(fold)] = centers
+            if arm in extra:
+                matrix = extra[arm]
+                if arm == "permuted_rules":
+                    matrix, changes = controls.shuffle(fold, train, valid, matrix)
+                    protocol["controls"]["shuffled_rows"][str(fold)] = changes
+                x_train, x_valid, centers = _add_candidates(train, valid, matrix, x_train, x_valid)
+                columns[arm] = sorted(centers)
+                if arm == "with_rules":
+                    protocol["rule_train_means"][str(fold)] = centers
             outputs[arm] = (_logistic(x_train, labels, x_valid) if binary else
                             _predict(x_train, labels, x_valid, "mae"))
             _require(all(map(_numeric, outputs[arm])), "non-finite prediction")
+        if controls is not None:
+            protocol["controls"]["extra_columns"][str(fold)] = columns
         for j, row in enumerate(valid):
             record = {"id": row["id"], "group": row[key], "fold": fold, "y": row["label"],
                       "scores": {a: outputs[a][j] for a in arms}}
@@ -319,12 +340,12 @@ def _evaluate(data, *, explore=False, demo_rules=None):
     return report
 
 
-def run(data: dict, *, explore=False, demo_rules=None) -> dict:
+def run(data: dict, *, explore=False, demo_rules=None, controls=None) -> dict:
     """Return one paired OOF table, or an explicit refusal without partial scores."""
     result = {"status": "blocked", "task": data.get("task"), "synthetic": data.get("synthetic"),
               "blockers": [], "oof": [], "metrics": {}}
     try:
-        result.update(_evaluate(data, explore=explore, demo_rules=demo_rules))
+        result.update(_evaluate(data, explore=explore, demo_rules=demo_rules, controls=controls))
     except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as error:
         result["blockers"].append(f"invalid imaging protocol: {error}")
         return result

@@ -11,6 +11,8 @@ No automatic normalization, resizing or channel selection.
 """
 
 import math
+import struct
+import zlib
 from collections import Counter
 from pathlib import Path
 
@@ -44,7 +46,15 @@ def _tokens(stream):
         yield bytes(token)
 
 
-def _pgm(stream):
+def _gray(data, channels):
+    if channels == 1:
+        return list(data)
+    if not data[::3] == data[1::3] == data[2::3]:
+        raise ValueError("RGB data must replicate a single grayscale plane")
+    return list(data[::3])
+
+
+def _pnm(stream, ppm):
     tokens = _tokens(stream)
 
     def number():
@@ -56,17 +66,80 @@ def _pgm(stream):
     magic = next(tokens, None)
     width, height = number(), number()
     _check_size(width, height)
-    if magic not in (b"P2", b"P5") or number() != 255:
-        raise ValueError("only P2/P5 PGM with maxval 255 is supported")
-    if magic == b"P5":
+    if magic not in ((b"P3", b"P6") if ppm else (b"P2", b"P5")) or number() != 255:
+        raise ValueError("expected PGM or grayscale PPM with maxval 255")
+    channels = 3 if ppm else 1
+    width *= channels
+    if magic in (b"P5", b"P6"):
         # Pixel zero may itself be a whitespace byte or '#'.
         plane = stream.read(width * height + 1)
         if len(plane) != width * height:
             raise ValueError("invalid P5 raster length")
-        return [list(plane[i:i + width]) for i in range(0, len(plane), width)]
+        return [_gray(plane[i:i + width], channels) for i in range(0, len(plane), width)]
     rows = [[number() for _ in range(width)] for _ in range(height)]
     if next(tokens, None) is not None or any(max(row) > 255 for row in rows):
         raise ValueError("invalid P2 raster")
+    return [_gray(row, channels) for row in rows]
+
+
+def _png(stream):
+    """Non-interlaced 8-bit PNG. Reject transparency, palettes and animation."""
+    if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("invalid PNG")
+    compressed = bytearray()
+    stride = 0
+    while True:
+        header = stream.read(8)
+        if len(header) != 8:
+            raise ValueError("truncated PNG header")
+        size, kind = struct.unpack(">I4s", header)
+        if size > 4 * MAX_PIXELS or len(compressed) + size > 4 * MAX_PIXELS:
+            raise ValueError("oversized PNG chunk")
+        chunk = stream.read(size)
+        if len(chunk) != size or stream.read(4) != struct.pack(">I", zlib.crc32(kind + chunk)):
+            raise ValueError("invalid PNG chunk")
+        if kind == b"IHDR" and not stride and size == 13:
+            width, height, depth, color, method, filt, interlace = struct.unpack(">IIBBBBB", chunk)
+            _check_size(width, height)
+            if depth != 8 or color not in (0, 2) or method or filt or interlace:
+                raise ValueError("expected one non-interlaced 8-bit grayscale PNG")
+            channels = 1 if color == 0 else 3
+            stride = width * channels
+        elif not stride or kind in (b"tRNS", b"acTL", b"fcTL", b"fdAT"):
+            raise ValueError("unsupported PNG layout")
+        elif kind == b"IDAT":
+            compressed.extend(chunk)
+        elif kind == b"IEND" and not size and not stream.read(1):
+            break
+        elif kind[:1].isupper():
+            raise ValueError("unsupported PNG chunk")
+    decoder = zlib.decompressobj()
+    expected = height * (stride + 1)
+    try:
+        raw = decoder.decompress(compressed, expected + 1)
+    except zlib.error as exc:
+        raise ValueError("invalid PNG stream") from exc
+    if len(raw) != expected or not decoder.eof or decoder.unused_data:
+        raise ValueError("invalid PNG raster size")
+    rows, above = [], bytearray(stride)
+    for offset in range(0, len(raw), stride + 1):
+        kind = raw[offset]
+        if kind > 4:
+            raise ValueError("unsupported PNG row filter")
+        row = bytearray(raw[offset+1:offset+1+stride])
+        if kind:
+            for i in range(stride):
+                a = row[i-channels] if i >= channels else 0
+                b = above[i]
+                if kind == 4:  # Paeth predictor, ties prefer left, then above.
+                    c = above[i-channels] if i >= channels else 0
+                    p = a + b - c
+                    pred = min((a, b, c), key=lambda v: abs(p-v))
+                else:
+                    pred = a if kind == 1 else b if kind == 2 else (a+b)//2
+                row[i] = (row[i] + pred) & 255
+        rows.append(_gray(row, channels))
+        above = row
     return rows
 
 
@@ -80,7 +153,7 @@ class _LocalImage(list):
 
 
 def read_image(path: Path, *, synthetic=False, scale_id=None, isotropic_pixels=False) -> list:
-    """Read one uint8 PGM, or optional Pillow L JPEG/TIFF/PNG.
+    """Read one grayscale plane. Unsigned 16-bit TIFF requires a declared scale.
 
     Local files without an explicit verified scale produce a baseline vector
     only. ``synthetic=True`` is exclusively for replaying exported demo rasters.
@@ -91,31 +164,35 @@ def read_image(path: Path, *, synthetic=False, scale_id=None, isotropic_pixels=F
                                  or not scale_id.strip() or scale_id != scale_id.strip()
                                  or scale_id in SCALE_IDS.values()):
         raise ValueError("supply a verified local scale, not a demo scale")
-    rows = _decode(path)
+    rows = _decode(path, scale_id)
     return rows if synthetic else _LocalImage(rows, scale_id, isotropic_pixels)
 
 
-def _decode(path):
+def _decode(path, scale_id):
     suffix = path.suffix.lower()
-    if suffix == ".pgm":
+    if suffix in (".pgm", ".ppm", ".png"):
         with path.open("rb") as stream:
-            return _pgm(stream)
-    formats = {".jpg": "JPEG", ".jpeg": "JPEG", ".tif": "TIFF", ".tiff": "TIFF", ".png": "PNG"}
+            return _png(stream) if suffix == ".png" else _pnm(stream, suffix == ".ppm")
+    formats = {".jpg": "JPEG", ".jpeg": "JPEG", ".tif": "TIFF", ".tiff": "TIFF"}
     if suffix not in formats:
-        raise ValueError("expected a local PGM, JPEG, TIFF or PNG")
+        raise ValueError("expected a local PGM, PPM, JPEG, TIFF or PNG")
     try:
         from PIL import Image
     except ImportError as exc:
-        raise ValueError("install Pillow for JPEG/TIFF/PNG, or supply an 8-bit PGM") from exc
+        raise ValueError("install Pillow for JPEG/TIFF, or supply an 8-bit PGM") from exc
     with path.open("rb") as stream:
-        # Pillow may expand sub-byte grayscale PNGs to L. Reject that conversion.
-        if suffix == ".png" and stream.read(26)[24:26] != b"\x08\x00":
-            raise ValueError("expected grayscale 8-bit PNG")
-        stream.seek(0)
         with Image.open(stream, formats=[formats[suffix]]) as image:
             width, height = image.size
             _check_size(width, height)
-            if image.mode != "L" or getattr(image, "n_frames", 1) != 1:
+            if getattr(image, "n_frames", 1) != 1:
+                raise ValueError("expected a single frame")
+            if image.format == "TIFF" and image.mode in ("I;16", "I;16B", "I;16L"):
+                if not scale_id or image.tag_v2.get(258) not in ((16,), 16):
+                    raise ValueError("16-bit TIFF requires an explicit scale_id")
+                # Fixed 0..65535 mapping; no image- or cohort-dependent normalization.
+                values = struct.iter_unpack(">H" if image.mode == "I;16B" else "<H", image.tobytes())
+                return [[(next(values)[0] + 128) // 257 for _ in range(width)] for _ in range(height)]
+            if image.mode != "L":
                 raise ValueError("expected one 8-bit grayscale plane; for RGB JPEG verify the "
                                  "permitted channel and export it separately as grayscale PGM")
             if image.format == "TIFF" and image.tag_v2.get(258) not in ((8,), 8):

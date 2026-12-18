@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="624" viewBox="0 0 1200 624" role="img" aria-labelledby="arch-title arch-desc" xml:lang="zh-CN">
   <title id="arch-title">ZonalizAI4Organ 架构：论文提取、形式化与双任务评测</title>
-  <desc id="arch-desc">统一入口 paper2kb.pipeline 依次执行文献读取（paper2kb.ingest）、知识提取（paper2kb.extractors 生成 kb.json）、形式化编译（paper2kb.formalize 与 paper2kb.rules 生成 fm_rules.json）以及双任务评测（paper2kb.demo、paper2kb.pixels 与 paper2kb.imaging 对 iPSC-CM 与 MSC 独立评估），将全部产物写入 outputs/pipeline/。</desc>
+  <desc id="arch-desc">统一入口 paper2kb.pipeline 读取论文、提取知识并编译规则。默认使用合成影像，挂载 CSV 或 JSON 与影像目录时默认只运行基线。通过双审或显式开启未复核探索且声明尺度后，可做同折消融和组级稳健性检查。</desc>
   <style>
     .sans {
       font-family: "WenQuanYi Micro Hei", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -45,7 +45,7 @@
 
     <rect x="514" y="76" width="228" height="72" class="box-opt"/>
     <text x="628" y="106" text-anchor="middle" class="mono mod">--reviews</text>
-    <text x="628" y="132" text-anchor="middle" class="sans muted">双人复核记录（可选）</text>
+    <text x="628" y="132" text-anchor="middle" class="sans muted">双审或显式未审探索</text>
     <line x1="628" y1="148" x2="628" y2="178" class="wire-opt"/>
     <polygon points="628,186 624,177 632,177" class="arrow-opt"/>
 
@@ -56,8 +56,8 @@
     <polygon points="878,186 874,177 882,177" class="arrow"/>
 
     <rect x="984" y="76" width="192" height="72" class="box-opt"/>
-    <text x="1080" y="106" text-anchor="middle" class="mono mod">paper2kb.prepare</text>
-    <text x="1080" y="132" text-anchor="middle" class="sans muted">本地清单（仅基线）</text>
+    <text x="1080" y="106" text-anchor="middle" class="mono mod">CSV / JSON</text>
+    <text x="1080" y="132" text-anchor="middle" class="sans muted">影像目录 · 默认仅基线</text>
     <line x1="1080" y1="148" x2="1080" y2="178" class="wire-opt"/>
     <polygon points="1080,186 1076,177 1084,177" class="arrow-opt"/>
   </g>
@@ -93,7 +93,7 @@
     <text x="530" y="262" class="mono mod">paper2kb.rules</text>
     <line x1="530" y1="276" x2="732" y2="276" class="rule"/>
     <text x="530" y="303" class="sans body">受限算子 · 分离本地假设</text>
-    <text x="530" y="330" class="sans muted">复核门禁校验</text>
+    <text x="530" y="330" class="sans muted">复核与尺度绑定</text>
   </g>
 
   <line x1="748" y1="268" x2="774" y2="268" class="wire"/>
@@ -101,18 +101,18 @@
 
   <g id="stage-4-evaluation">
     <rect x="782" y="186" width="394" height="278" class="box-stage"/>
-    <text x="800" y="213" class="sans stage-no">4 · 双任务评测</text>
+    <text x="800" y="213" class="sans stage-no">4 · 双任务评测 · 同折消融与组级稳健性</text>
     <text x="800" y="239" class="mono mod">paper2kb.demo · paper2kb.pixels</text>
-    <text x="800" y="262" class="mono mod">paper2kb.imaging</text>
+    <text x="800" y="262" class="mono mod">paper2kb.imaging · paper2kb.ablations</text>
     <line x1="800" y1="276" x2="1158" y2="276" class="rule"/>
 
     <rect x="800" y="288" width="358" height="76" class="box-sub"/>
     <text x="814" y="315" class="sans body"><tspan font-weight="700">任务 A</tspan> <tspan class="mono mod">iPSC-CM</tspan> · D0–D3 明场 + 缺图掩码</text>
-    <text x="814" y="343" class="sans muted">12 谱系四折 → D10+ 曾跳动早筛</text>
+    <text x="814" y="343" class="sans muted">谱系四折 · 日序斜率与乱序 → D10+ 曾跳动</text>
 
     <rect x="800" y="374" width="358" height="76" class="box-sub"/>
     <text x="814" y="401" class="sans body"><tspan font-weight="700">任务 B</tspan> <tspan class="mono mod">MSC</tspan> · DAPI + Actin</text>
-    <text x="814" y="429" class="sans muted">整批留出 → 同期 Ki-67 比例估计</text>
+    <text x="814" y="429" class="sans muted">整批留出 · 覆盖审计 → 同期 Ki-67 比例</text>
   </g>
 
   <g id="legend">
@@ -122,7 +122,9 @@
 
     <line x1="24" y1="434" x2="60" y2="434" class="wire-opt"/>
     <polygon points="68,434 59,430 59,438" class="arrow-opt"/>
-    <text x="78" y="439" class="sans muted">可选复核或独立清单入口</text>
+    <text x="78" y="439" class="sans muted">可选复核或本地挂载</text>
+    <text x="382" y="407" class="sans body">等维特征 · 规则错配 · 去共享</text>
+    <text x="382" y="439" class="sans muted">逐组剔除 · 配对重采样</text>
   </g>
 
   <g id="outputs">

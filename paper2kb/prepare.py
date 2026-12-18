@@ -95,7 +95,7 @@ def _batch_folds(path):
     return folds
 
 
-def _fields(msc, base, batch_folds, paths):
+def _fields(msc, base, batch_folds, paths, *, strict=False):
     folds = _batch_folds(batch_folds)
     required = ("field_key", "physical_spot_id", "fraction_detectable_snr3",
                 "positive_nuclei", "nucleus_count", "CH1_path", "CH2_path")
@@ -103,6 +103,10 @@ def _fields(msc, base, batch_folds, paths):
     with msc.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source, strict=True)
         columns = reader.fieldnames or []
+        if strict:
+            _check(len(set(columns)) == len(columns)
+                   and set(columns) <= set(required) | {"batch", "donor", "fold"},
+                   "MSC CSV 含非白名单列，禁止 CH3、Ki-67 或其衍生输入")
         _check(all(columns.count(k) == 1 for k in required)
                and all(columns.count(k) <= 1 for k in ("batch", "donor")),
                "MSC 缺少必需列或列名重复")
@@ -119,14 +123,51 @@ def _fields(msc, base, batch_folds, paths):
                    and math.isclose(fraction, positive / count, abs_tol=1e-6),
                    "MSC 核计数或阳性比例不符")
             batch = _group(row.get("batch"))
+            fold = folds.get(batch)
+            if strict and row.get("fold"):
+                fold = m._integer(row["fold"], "fold")
             fields.append({
                 "id": key, "spot": spot, "batch": batch, "donor": _group(row.get("donor")),
-                "fold": folds.get(batch), "fraction_detectable_snr3": fraction,
-                "DAPI": paths.image(base, row["CH1_path"]), "Actin": paths.image(base, row["CH2_path"]),
+                "fold": fold, "fraction_detectable_snr3": fraction,
+                "DAPI": row["CH1_path"] if strict else paths.image(base, row["CH1_path"]),
+                "Actin": row["CH2_path"] if strict else paths.image(base, row["CH2_path"]),
             })
     _check(fields, "MSC 清单为空")
     _check(set(folds) <= {r["batch"] for r in fields}, "折表含清单以外的批次")
     return fields
+
+
+def read_csv(task, path, root):
+    """Read only allowlisted development columns. Never derive folds from outcomes."""
+    if task == "B":
+        # Path validation is shared with JSON after column validation. Preserve the
+        # original spelling too, so a symlink cannot hide a forbidden channel name.
+        return _fields(path, root, None, None, strict=True)
+    wells = {}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, strict=True)
+        common = {"id", "lineage", "fold", "label"}
+        columns = reader.fieldnames or []
+        wide = set(columns) == common | {"D0", "D1", "D2", "D3"}
+        _check(len(columns) == len(set(columns)) and (wide or set(columns) == common | {"day", "brightfield"}),
+               "A CSV 须按孔填写 D0–D3 或按图填写 day、brightfield，禁止晚期或额外字段")
+        for row in reader:
+            _check(None not in row and None not in row.values(), "A CSV 行列数不符")
+            values = {"id": row["id"], "lineage": row["lineage"],
+                      "fold": m._integer(row["fold"], "fold"), "label": m._bit(row["label"], "label")}
+            if wide:
+                _check(row["id"] not in wells, "A 重复孔")
+                wells[row["id"]] = dict(values, brightfield=[row[f"D{i}"] or None for i in range(4)])
+            else:
+                day = m._integer(row["day"], "day")
+                _check(day in range(4) and row["brightfield"], "A 只接受 D0–D3 明场")
+                well = wells.setdefault(row["id"], dict(values, brightfield=[None] * 4))
+                _check(all(well[k] == v for k, v in values.items()), "同一孔的谱系、折或标签不一致")
+                days = well["brightfield"]
+                if days[day] is None:
+                    days[day] = []
+                days[day].append(row["brightfield"])
+    return list(wells.values())
 
 
 def _field_summary(fields):

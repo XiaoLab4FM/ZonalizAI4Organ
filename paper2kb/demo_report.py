@@ -13,6 +13,9 @@ NAMES = {
     "image_lr": "仅灰度特征", "mask_image_lr": "灰度 + 有图记录",
     "train_median": "训练折中位数", "dapi_ridge": "仅 DAPI", "actin_ridge": "仅 Actin",
     "dapi_actin_ridge": "DAPI + Actin",
+    "slope_lr": "基线 + 日序斜率", "day_shuffle_lr": "基线 + 孔内乱序斜率",
+    "generic_matched": "基线 + 等维通用特征", "permuted_rules": "基线 + 错配规则值",
+    "without_shared": "移除共享算子", "without_exclusive": "移除等量专属算子",
 }
 RULE_NAMES = {"brightfield": "明场纹理", "Actin": "Actin 纹理", "DAPI": "核宽长比"}
 METRICS = {"A": ("balanced_accuracy", "平衡准确率", "越高越好"),
@@ -26,7 +29,11 @@ def fmt(value, signed=False):
 def _mode(report):
     if report["mode"] == "generated":
         return f"合成演示 · 种子 {report['config']['seed']}"
-    return "合成文件回放" if report["synthetic"] else "本地开发集 · 仅探索"
+    source = "合成文件回放" if report["synthetic"] else "本地开发集"
+    mode = report["evaluation_mode"]
+    if mode == "exploratory_unreviewed":
+        return f"{source} · exploratory_unreviewed · 未双审探索对照，非核准结论"
+    return f"{source} · " + ("已复核规则包" if mode == "approved" else "仅基线")
 
 
 def _arm(result, name):
@@ -40,15 +47,27 @@ def _measurement_notes(result):
     for channel, detail in result["measurements"].items():
         usage = detail["usage"]
         label = RULE_NAMES[channel]
+        coverage = detail["coverage"]
         if usage == "audit_only":
-            yield f"{label}：仅核对，不入模。未评估规则适用性。"
+            reason = "缺少尺度，覆盖率不可估" if detail["rule"] else "无匹配定义，覆盖率不可估"
+            if coverage["computable"] is not None:
+                reason = f"可计算 {coverage['computable']}/{coverage['total']} 行"
+            yield f"{label}：仅核对，不入模。{reason}。"
             continue
         if usage == "no_definition":
             yield f"{label}：本次文献没有编译出对应规则，未入模。"
             continue
         state = {"not_selected": "未选择，不入模", "unavailable": "训练折无测量，不入模",
                  "included": f"已入模 {len(detail['included_folds'])}/{result['protocol']['fold_count']} 折"}
-        yield f"{label}：可计算 {detail['usable_rows']}/{result['n']} 行，{state[usage]}。"
+        yield f"{label}：可计算 {detail['usable_rows']}/{coverage['total']} 行，{state[usage]}。"
+
+
+def _restriction(result):
+    grouping = result.get("grouping", {})
+    if grouping.get("cross_batch") == "restricted_known_only":
+        return (f"受限分组评估：仅使用分组完整的 {grouping['eligible']}/{grouping['total']} 个视野。"
+                "分组未知的视野不参与训练或评分，仍计入覆盖分母。")
+    return ""
 
 
 def summary(report):
@@ -56,9 +75,13 @@ def summary(report):
     if "upstream" in report:
         lines.append(_pipeline_summary(report["upstream"]))
     for task, result in report["tasks"].items():
-        if result["status"] == "blocked":
-            lines.append(task + " blocked: " + result["blockers"][0])
+        if result["status"] in ("blocked", "restricted"):
+            lines.append(f"{task} {result['status']}: " + result["blockers"][0])
+            if result.get("measurements"):
+                lines.extend(_measurement_notes(result))
             continue
+        if _restriction(result):
+            lines.append(_restriction(result))
         metric, title, direction = METRICS[task]
         lines.append(f"{task} | n={result['n']} · {result['groups']} 组 · {title}，{direction}")
         for arm, scores in result["metrics"].items():
@@ -66,7 +89,7 @@ def summary(report):
         if result["comparison"]:
             lines.append(f"  加规则改善量 {fmt(result['comparison']['gain'], True)}（正值为改善）")
         elif report["mode"] == "local":
-            lines.append("  文件输入不启用未复核规则对照。")
+            lines.append("  仅运行基线，请核对复核状态、尺度和可用测量。")
         else:
             lines.append("  当前任务无可用规则，仅运行基线。")
         lines.extend(f"  {line}" for line in _measurement_notes(result))
@@ -100,8 +123,9 @@ def _gallery(task, images):
 
 def _card(task, result, images):
     title = "A　iPSC-CM · D10 起是否曾跳动" if task == "A" else "B　MSC · 同期 Ki-67 阳性比例"
-    if result["status"] == "blocked":
-        return f'<article><h2>{title}</h2><p>无法验收：{escape(result["blockers"][0])}</p></article>'
+    if result["status"] in ("blocked", "restricted"):
+        notes = "".join(f"<p>{line}</p>" for line in _measurement_notes(result)) if "measurements" in result else ""
+        return f'<article><h2>{title}</h2><p>受限分组评估：{escape(result["blockers"][0])}</p>{notes}</article>'
     metric, label, direction = METRICS[task]
     comp = result["comparison"]
     lines = [f"<article><h2>{title}</h2>", f'<p>{result["n"]} {"孔" if task == "A" else "视野"} · '
@@ -110,9 +134,11 @@ def _card(task, result, images):
         lines.append(_gallery(task, images))
         count = sum(v["images"] for v in result["measurements"].values())
         lines.append(f"<small>示例取自同一{'孔' if task == 'A' else '视野'} · 共 {count} 张合成图</small>")
+    if _restriction(result):
+        lines.append(f"<p>{_restriction(result)}</p>")
     if not comp:
         lines.append("<p>没有匹配的文献规则，仅运行基线。</p>" if images else
-                     "<p>文件输入仅比较影像基线。未复核规则不参与预测。</p>")
+                     "<p>仅运行基线，请核对复核状态、尺度和可用测量。</p>")
     else:
         base = comp["baseline"]
         scores = result["metrics"]
@@ -160,7 +186,30 @@ def _table(task, result):
                     table((_arm(result, k), v["complete_days"]["overall"]) for k, v in metrics.items()),
                     "<p>掩码在齐全子集的同折内相同，合并 ROC-AUC 可能只反映折间差异。</p></details>"])
     out.extend(f"<p>{line}</p>" for line in _measurement_notes(result))
+    if "robustness" in result:
+        out.append(_robustness(result["robustness"]))
     return "".join(out) + "</section>"
+
+
+def _robustness(audit):
+    labels = {"rules_vs_baseline": "规则相对基线", "rules_vs_generic": "规则相对等维通用特征",
+              "rules_vs_permuted": "规则相对错配值", "shared_loss": "去共享造成的损失",
+              "shared_specificity": "去共享比去专属多损失", "image_vs_mask": "灰度加掩码相对掩码",
+              "slope_vs_mean": "斜率相对均值基线", "order_effect": "真实日序相对乱序"}
+    parts = ["<details open><summary>配对差值与分组稳健性</summary>",
+             '<div class="overflow"><table><thead><tr><th>对照</th><th>改善量</th>'
+             "<th>95% 区间</th><th>逐组剔除最小值</th><th>有效抽样</th></tr></thead><tbody>"]
+    for key, row in audit["comparisons"].items():
+        label = labels[key]
+        if row["status"] != "ok":
+            parts.append(f"<tr><td>{label}</td><td colspan='4'>不可估</td></tr>")
+            continue
+        interval = " 至 ".join(fmt(v, True) for v in row["ci95"]) if row["ci95"] else "不可估"
+        parts.append(f"<tr><td>{label}</td><td>{fmt(row['gain'], True)}</td><td>{interval}</td>"
+                     f"<td>{fmt(row['min_gain'], True)}</td><td>{row['valid_draws']}/{row['draws']}</td></tr>")
+    parts.append("</tbody></table></div><p>按独立组重采样固定折外预测，未重新训练。"
+                 "正值表示改善或移除造成损失。不可估的对照不作增益判断。</p></details>")
+    return "".join(parts)
 
 
 STYLE = """
@@ -203,7 +252,7 @@ def _provenance(catalog, upstream):
              "explicit_squared_difference": "原文包含平方差定义",
              "explicit_ratio": "原文给出宽长比"}
     out = ["<section><h2>原文证据与本地假设</h2>",
-           f"<p>复核状态：{catalog['review_status']}。只在合成数据中做对照，不代表研究或临床验证。</p>"]
+           f"<p>复核状态：{catalog['review_status']}。复核不等于独立验证，不能据此做临床决策。</p>"]
     if not catalog["operators"]:
         out.append("<p>没有定义符合当前算子协议。报告仅展示基线，未补入预设示例。</p>")
     for name, entry in catalog["operators"].items():
@@ -233,7 +282,7 @@ def _provenance(catalog, upstream):
 
 def _html(report, images):
     catalog, tasks = report["catalog"], report["tasks"]
-    title = "候选测量规则改变了多少预测误差？" if images else "开发集影像基线"
+    title = "测量规则改变了多少预测误差？" if images or report["evaluation_mode"] != "baseline_only" else "开发集影像基线"
     out = ['<!doctype html><html lang="zh-CN"><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width, initial-scale=1">',
            f'<title>{title} · ZonalizAI4Organ</title><style>{STYLE}</style><main>',
@@ -249,11 +298,11 @@ def _html(report, images):
     for task, result in tasks.items():
         out.append(_card(task, result, images[task] if images else None))
     out.append("</div>")
-    if images:
+    if any(r.get("comparison") for r in tasks.values()):
         out.append("<p>A 改善量为平衡准确率的增加值，B 为 MAE 的减少值。"
-                   "两图各自缩放；总体按全部折外预测计算，不是各折改善量的平均。</p>")
+                   "图表独立缩放；总体按全部折外预测计算，不是各折改善量的平均。</p>")
     for task, result in tasks.items():
-        if result["status"] != "blocked":
+        if result["status"] not in ("blocked", "restricted"):
             out.append(_table(task, result))
     if "upstream" in report:
         out.append(_provenance(catalog, report["upstream"]))
@@ -278,11 +327,12 @@ def write(report, images, destination):
         json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)
     with (destination / "oof.csv").open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("mode", "synthetic", "task", "ordinal", "group", "fold", "arm",
+        writer.writerow(("mode", "synthetic", "evaluation_mode", "task", "ordinal", "group", "fold", "arm",
                          "target", "prediction", "absolute_error", "misclassified"))
         for task, result in report["tasks"].items():
             for row in result.get("oof", []):
                 for arm, score in row["scores"].items():
-                    writer.writerow((report["mode"], report["synthetic"], task, row["id"], row["group"],
+                    writer.writerow((report["mode"], report["synthetic"], report["evaluation_mode"],
+                                     task, row["id"], row["group"],
                                      row["fold"], arm, row["y"], score, abs(row["y"] - score),
                                      int((score >= 0.5) != row["y"]) if task == "A" else ""))

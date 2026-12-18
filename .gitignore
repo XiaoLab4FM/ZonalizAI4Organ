@@ -26,6 +26,7 @@ __pycache__/
 *.npy
 *.npz
 *.[pP][gG][mM]
+*.[pP][pP][mM]
 report.html
 *.[tT][iI][fF]
 *.[tT][iI][fF][fF]

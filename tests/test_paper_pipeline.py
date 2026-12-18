@@ -79,7 +79,7 @@ class PaperTests(unittest.TestCase):
         self.assertTrue(any(r["basis"] == "named_method_only" for r in refs.values()))
         self.assertIn(source["quote"], (out / "report.html").read_text(encoding="utf-8"))
         with (out / "oof.csv").open(encoding="utf-8") as stream:
-            self.assertEqual(len(list(csv.DictReader(stream))), 340)
+            self.assertEqual(len(list(csv.DictReader(stream))), 30 * 11 + 32 * 9)
         with self.assertRaises(FileExistsError):
             pipeline.run(PAPERS, out)
 
