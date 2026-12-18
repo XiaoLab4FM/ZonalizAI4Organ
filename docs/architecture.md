@@ -1,119 +1,122 @@
-# 双任务影像实验：论文规则在哪一步进入模型？
+# 从论文目录到双任务评测：证据在哪一步变成可验算的规则？
 
-> 面向接手实验、修改代码和核对报告的同学。第 1 节看主路径，第 2 节接本地文件，第 3、4 节核对预测和测量，第 5 节区分独立入口，第 6 节查修改点。算例来自仓库合成数据或标明的假设值，不含真实影像成绩。
+> 面向接手流水线、修改算子和核对报告的开发者。第 1 节看四段式统一入口与产物，第 2 节查上游偏移校验与形式化门禁，第 3 节区分内存合成与本地影像清单，第 4 节核对两项任务的折外计算，第 5 节说明两个独立核查入口，第 6 节列修改与测试位置。文中算例来自仓库合成数据或标明的假设值，不含真实影像预测增益。
 
-## 1. 先看输入，再读结果
-
-**只有程序在内存中生成图像时，才比较加入候选规则前后的预测结果。** [实验入口](../paper2kb/demo.py) 按是否提供 `--manifest` 选择路径。读取文件时，即使清单声明 `synthetic: true`，也只评估基线、核对测量情况。当前没有通过真人双审的影像规则，真实预测增益和医学收益均未证实。
-
-![双任务架构：合成图像可做规则对照；本地文件只跑基线。A 按谱系分孔，B 整批留出。原始清单和通用文献审核单独运行。](architecture.svg)
+![四段式系统架构：papers 目录经 ingest、extractors、formalize 与 rules 生成 kb.json 和 fm_rules.json，再进入双任务评测并写入 outputs/pipeline/](architecture.svg)
 
 [打开原尺寸架构图](architecture.svg) · [运行说明](../README.md) · [任务定义](../examples/targets.draft.json)
 
-在仓库根目录运行 `python3 -B -m paper2kb.demo`。[synthetic.demo](../paper2kb/synthetic.py) 默认用种子 `42` 生成灰度图和模拟标签。图案和标签受同一组模拟变量影响，分数差异只能说明程序在这种构造下的表现。两个任务不合并样本、标签或模型。
+## 1. 四段式主路径与统一产物目录
 
-首次运行在 `outputs/demo/` 下生成报告；目录已存在时依次使用 `demo-2/`、`demo-3/`。先离线打开 `report.html`，再用 `report.json` 核对来源版本、分组、拒用情况和指标。**判断能否比较规则，看 `mode`，不能只看 `synthetic`。** 内存合成为 `generated`，文件输入为 `local`，后者的 `config.rules` 为 `disabled`。
+**主入口将文献读取、证据抽取、规则编译和合成评测串成单次不可覆盖的运行，不回退到静态示例目录。** 在仓库根目录执行以下命令，程序从 `papers/` 读取开放获取文献，完成四段处理后将全部产物写入全新的 `outputs/pipeline/` 目录（目录已存在时直接报错退出）：
 
-`oof.csv` 保存折外预测（OOF）。评估某个样本时，模型训练不使用该样本所在组的数据。运行成功不改变 `hold / insufficient` 的结论。
+```bash
+python3 -B -m paper2kb.pipeline --papers papers --out outputs/pipeline
+```
 
-## 2. 有本地文件时，谁读索引，谁读原图？
+[pipeline.py](../paper2kb/pipeline.py) 支持三类显式运行参数：
 
-**清单授权不包含影像授权。** 仅获准核对清单时用第 5 节的 `paper2kb.manifests`。下列两步都需要相应授权。私有清单、折表、图像与报告只留在获准环境，不提交到仓库。
+- **切换本机模型抽取**：传入 `--extractor local-chat --base-url http://127.0.0.1:8000/v1 --model <模型名>`。未指定时默认使用 `--extractor offline` 离线规则抽取；未开启 `local-chat` 时传入 `--base-url` 或 `--model` 会直接报错。
+- **提交双人独立复核记录**：传入 `--reviews <复核文件>`，文件须为包含两条独立人工批准记录的 JSON 数组，用于将规则包状态从 `candidate` 更新为 `approved`。
+- **固定合成随机种子**：传入 `--seed <整数>`（默认 `42`），仅控制下游内存合成图像，不影响上游文献读取与知识提取。
 
-1. 已有 `paper2kb.images.v1` 清单时跳过转换。否则用 [paper2kb.prepare](../paper2kb/prepare.py) 将 XLSX 或 CSV 转为私有 JSON。它核对索引和文件元数据，不解码原图。`--allow-local` 和 `--out` 必填，后者指向**尚不存在的文件**，其父目录须包含全部图像。输入参数见 `python3 -B -m paper2kb.prepare --help`。
-2. 确认 `MANIFEST` 指向该 JSON，`REPORT_DIR` 指向清单目录之外的**新目录**。运行 `python3 -B -m paper2kb.demo --manifest "$MANIFEST" --allow-local --out "$REPORT_DIR"`。命令不会根据文件标记启用规则对照，也不接受 `--rules`。
+| 阶段 | 模块 | 输入 | 核心职责与约束 | 输出产物 |
+|---|---|---|---|---|
+| 1 · 文献读取 | [paper2kb.ingest](../paper2kb/ingest.py) | `papers/*.md`、`*.xml`、`*.txt` | 校验 `title`、`license` 与文献标识符，解析章节与段落范围，拒绝重复文献与符号链接 | 内存文献列表（含 `text` 与段落区间） |
+| 2 · 知识提取 | [paper2kb.extractors](../paper2kb/extractors.py) | 段落文本与章节名 | 离线规则或本机回环 LLM 抽取直接引文，按原文子串与字符偏移强校验，区分测量定义、实验结论与动机 | `outputs/pipeline/kb.json` |
+| 3 · 形式化编译 | [paper2kb.formalize](../paper2kb/formalize.py)、[paper2kb.rules](../paper2kb/rules.py) | 本次知识库、可选 `--reviews` | 将有计算依据的测量定义映射为受限算子，分离原文定位与本地假设，核对复核记录绑定的内容摘要 | `outputs/pipeline/fm_rules.json` |
+| 4 · 双任务评测 | [paper2kb.demo](../paper2kb/demo.py)、[paper2kb.pixels](../paper2kb/pixels.py)、[paper2kb.imaging](../paper2kb/imaging.py) | 本次规则包、内存合成图像与标签 | A（`iPSC-CM`）与 B（`MSC`）各自按组留出评估。某项任务无匹配规则时，只计算该任务的基线 | `outputs/pipeline/report.html`、`report.json`、`oof.csv` |
 
-| 任务 | `prepare` 的索引输入 | 交给 `demo` 的一行 |
+单次运行在 `outputs/pipeline/` 下生成五份文件：`kb.json` 保存带字符偏移的原文证据库，`fm_rules.json` 保存受限算子与任务绑定，`report.html` 供离线查阅，`report.json` 记录上游统计（`upstream`）、配置哈希与各折指标，`oof.csv` 逐样本记录折外预测（OOF）。即使全流程跑通，`report.json` 中的 `decision.action` 仍保持 `hold`，合成实验只验收软件行为，不代表真实影像有效。
+
+## 2. 上游三段怎样把原文变成受限算子？
+
+### 2.1 `paper2kb.ingest`：确定性文本与段落坐标
+
+`read_papers` 按文件名排序读取 `papers/` 下的 `.md`、`.txt` 和 JATS `.xml` 普通文件，跳过隐藏文件与 `README`。每篇文献必须提供 `title`、`license` 以及 `doi`、`pmcid`、`pmid` 至少一项；可选同名 `.json` 旁路文件补充元数据，但标识符与正文冲突时立即报错。若两篇文件的 `pmcid`、`pmid`、`doi` 或正文摘要重复，程序拒绝继续。
+
+对于 `.md` 与 `.txt`（`coordinate_space` 为 `utf8_source_text`），`kb.papers[].text` 保留原始 UTF-8 文本并记录每个段落起止下标；对于 JATS `.xml`（`coordinate_space` 为 `jats_rendered_text`），程序按摘要与正文章节拼接段落并禁用自定义 XML 实体。两类输入都在 `paragraphs` 中保存基于 0 的半开区间 `[start, end)`。
+
+### 2.2 `paper2kb.extractors`：双后端共享子串与偏移强校验
+
+`Offline`（默认）按句子切分并识别显微成像、核形态、纹理与分组相关表述；`LocalChat` 仅允许连接 `127.0.0.1`、`localhost` 或 `::1` 上的 `/v1/chat/completions` 接口，固定 `temperature=0`、禁用重定向，并在提示词中将论文段落声明为纯数据而非指令。
+
+**无论使用哪个抽取后端，候选条目都必须通过同一个 `_ground` 校验。** 抽取器返回的段落内偏移会被换算为整篇 `kb.papers[].text` 上的 Unicode `[start, end)` 精确偏移，并逐字比对 `paper["text"][start:end] == quote`；任一字符不符、越界或字段缺失都会抛出 `ValueError`，拒绝生成规则包。校验通过后写入 `kb.json`（`schema` 为 `paper2kb.kb.v1`）：
+
+- `measurement_definition`：测量定义候选，可能只有方法名称。第 2.3 节的编译器另行判断是否有计算依据。
+- `empirical_claim`：文献报告的观察结果或统计结论（含阴性结论，如 `no_improvement_or_nonsignificance`，会进入 `report.json` 的 `upstream.cautions` 提示反例，绝不当作特征公式）。
+- `motivation`：研究背景、假设或选题动机。
+
+### 2.3 `paper2kb.formalize` 与 `paper2kb.rules`：白名单编译与复核门禁
+
+`compile_rules` 先复核 `kb_sha256`、每篇文献的 `text_sha256` 以及每条引文的切片一致性，再过滤 `kb.claims`：
+
+1. 非 `measurement_definition` 条目全部记入 `skipped`（原因为 `not_a_definition`），实验结论与动机不会变成算子。
+2. 含否定、倒数或相关性措辞的句子不予采纳；仅提及方法名而无显式计算定义（`named_method_only`）且无同概念公式支撑时，记入 `skipped`（`method_without_formula`）。
+3. 只有命中受限算子白名单的定义才会写入 `fm_rules.json`（`catalog_version` 为 `paper2fm.rules.v1`），生成 `rules[task][operator_id]`、`operators`、`references` 与 `formulas`，不执行任何来自论文文本的动态表达式。
+
+`operators[operator_id]` 将原文出处 `claim_ids` 与本地工程假设 `local_assumptions` 显式拆开，并在计算时由 [rules.evaluate](../paper2kb/rules.py) 核对任务、`scope`、单位与 `scale_id`：
+
+| 受限算子 ID | 绑定任务与通道 | 本地假设与拒用条件 | 合成验算示例 |
+|---|---|---|---|
+| `msc.nucleus_width_length.v1` | B：`DAPI` | 仅用 DAPI 独立掩膜的非边界有效核，同尺度等比像素，单位 `px`，无有效核或 `宽 > 长` 时拒用 | 逐核取宽长比再按视野平均：`(4/8 + 3/4) / 2 = 0.625`，无量纲 |
+| `texture.glcm_contrast.v1` | A：`brightfield`；B：`Actin` | 8 位灰度量化为 16 级，合并间距 1 像素的水平和垂直有效邻接对频数，缺方向或无有效对时拒用 | 按频数加权平均灰度差平方：A 为 `(3×4 + 1×1) / 4 = 3.25`，B 为 `(1×0 + 3×4) / 4 = 3`，单位 `level^2` |
+
+`fm_rules.json` 对规则包内容与实现文件哈希计算 `binding_sha256`。未传 `--reviews` 时，`review_status` 为 `candidate`（`candidate_only: true`）；传入两条不同审核人的独立人工批准记录（`human: true`、`independent: true`、`decision: "approve"` 且 `binding_sha256` 完全一致）时，`review_status` 变为 `approved`。**即便状态为 `approved`，`eligible_for_prediction` 仍为 `false`**，表示仅确认规则包与原文核对无误，不代表已完成真实影像尺度校准或外部验证。
+
+## 3. 内存合成与本地影像文件走哪条分支？
+
+`paper2kb.pipeline` 不接收 `--manifest`。架构图中的本地清单虚线是独立的 [paper2kb.demo](../paper2kb/demo.py) 入口：不带 `--manifest` 时使用固定的示例目录 [feature_rules.json](../examples/feature_rules.json) 生成内存合成对照（首次输出到 `outputs/demo/`）；带 `--manifest` 时进入本地文件基线评估。**文献编译生成的规则包只供内存合成对照；读取本地文件时，即使清单写明 `synthetic: true`，`config.rules` 仍固定为 `disabled`。**
+
+本地文件模式需分两步执行，且私有清单、折表、原图与报告只留在获准环境，不提交到仓库：
+
+1. 若尚无 `paper2kb.images.v1` 清单，用 [paper2kb.prepare](../paper2kb/prepare.py) 将原始索引转为私有 JSON。该命令只核对索引与文件元数据，不解码像素；`--allow-local` 与指向新文件路径的 `--out` 必填，且输出清单的父目录须包含全部图像。
+2. 指定清单之外的新报告目录，运行 `python3 -B -m paper2kb.demo --manifest "$MANIFEST" --allow-local --out "$REPORT_DIR"`。本地模式不接受 `--seed`、`--rules` 或 `--export-example`。
+
+| 任务 | `prepare` 索引输入 | 清单单行结构 |
 |---|---|---|
-| A：一孔 | `--xlsx` 与 `--track-folds` 配对。按「逐图索引」S 列相对工作簿定位 D0–D3 的图像 | `id`、`lineage`、`fold`、`label`、`brightfield`。四个日位分别为路径、同日路径列表或 `null`，至少一天有图 |
-| B：一视野 | `--msc` 配 `--msc-root`，按 `CH1_path`、`CH2_path` 定位图像。`--batch-folds` 可选，缺折号不能评分 | `id`、`spot`、`batch`、`donor`、`fold`、`fraction_detectable_snr3`、`DAPI`、`Actin` |
+| A：一孔 | `--xlsx` 配 `--track-folds`，按「逐图索引」S 列定位 D0–D3 明场图 | `id`、`lineage`、`fold`、`label`、`brightfield`（四日槽位，至少一天有图） |
+| B：一视野 | `--msc` 配 `--msc-root`，按 `CH1_path`、`CH2_path` 定位图像，可选 `--batch-folds` | `id`、`spot`、`batch`、`donor`、`fold`、`fraction_detectable_snr3`、`DAPI`、`Actin` |
 
-[image_inputs.local_rows](../paper2kb/image_inputs.py) 按任务核对字段和分组，再从清单目录下读取相对路径。折号从 `0` 开始且连续，至少两折；同组不得跨折。B 缺供者、批次、折号或独立批次不足时，不能用视野号代替分组。此时 `demo` 将 B 标为 `blocked`，写出报告并返回退出码 `1`。**合格的 A 仍有结果。**
+[image_inputs.local_rows](../paper2kb/image_inputs.py) 核对分组不跨折，折号从 `0` 起连续且至少两折。B 缺少供者、批次、折号或独立批次不足时，`demo` 将 B 标为 `blocked` 并以退出码 `1` 结束，合格的 A 仍正常写出结果。[pixels.read_image](../paper2kb/pixels.py) 用标准库读取 8 位 PGM，JPEG、TIFF、PNG 需安装 Pillow 且只接受单帧 8 位灰度 `L`。文件模式不提供物理尺度校准，`usable_rows` 与 `rejections` 记为 `null`，表示未评估规则适用性，不能解读为覆盖率等于零。
 
-[pixels.read_image](../paper2kb/pixels.py) 用标准库读取 8 位 PGM（P2 或 P5，最大值 `255`）。JPEG、TIFF、PNG 需要 Pillow，只接受单帧 8 位灰度 `L`，不自动选通道、降位或缩放。`pixels.extract` 从每张图计算灰度均值与总体标准差，不读取标签。
+## 4. 双任务折外评测怎样隔离泄漏？
 
-真实文件入口不提供物理尺度校准。`measurement` 为 `None` 时仍有基线向量，不能借用合成尺度。`report.json` 中的 `measurements` 逐通道记录图像数 `images` 和产生测量的图像数 `measured`。文件模式不调用 `rules.evaluate`，`usable_rows` 和 `rejections` 为 `null`，表示未评估规则适用性，不能读作覆盖率为零。
+[demo._measure](../paper2kb/demo.py) 将可见像素的特征提取与标签分离，[imaging.run](../paper2kb/imaging.py) 保证同一任务内所有对照组共用同一批样本与固定折划分。特征标准化与缺失均值填补均只在训练折拟合；两项任务各自训练、各自评估，不合并样本或模型。
 
-## 3. 怎样保证对照只相差候选规则？
+### 4.1 任务 A（`iPSC-CM`）：D0–D3 明场与缺图掩码早筛
 
-[demo._measure](../paper2kb/demo.py) 分开传递基线向量、候选值和标签。[imaging.run](../paper2kb/imaging.py) 让同一任务内的各组沿用同一批样本和固定折。标准化只在训练折拟合。仅在内存合成实验中，`with_rules` 才在指定基线上增加候选值；缺失时用该训练折的均值填补，训练折整列缺失就省略该列。测量记录仍保留缺失状态。
+观测截止到 D3 结束，预测目标是 D10 起是否曾记录到跳动（至少一次有效阳性记 `1`，有有效记录且全零记 `0`，全空记未知）。默认合成集按 12 个谱系固定分四折（各留出 2、3、4、3 个谱系，对应 8、6、11、5 孔），同谱系与同孔图像绝不跨折。
 
-### 3.1 A：缺图本身也可能有预测力
+多图聚合先在同孔同日内对各图特征求均值，再对有图的日期等权平均。例如某特征在 D0 有 `2`、`4` 两张图，D1 有 `9` 一张图，D2 与 D3 缺图，则孔级特征为 `((2 + 4) / 2 + 9) / 2 = 6`，四日掩码为 `[1, 1, 0, 0]`。实验依次比较训练折阳性率 `train_prevalence`、四日掩码 `mask_lr`、仅 D3 掩码 `d3_lr`、纯灰度 `image_lr`、掩码加灰度 `mask_image_lr`，以及合成模式下追加明场纹理对比度的 `with_rules`；分类阈值固定为 `0.5`，报告 ROC-AUC、平衡准确率、灵敏度、特异度与 Brier，合成增益定义为 `with_rules` 减去 `mask_image_lr` 的平衡准确率。
 
-预测截止到 D3 结束，目标是 D10 起是否曾记录到跳动。有一次有效阳性就记阳性，有有效记录且全零才记阴性，全空是未知。晚期图像、标签、路径和分组编号不能作特征。四折分别留出 2、3、4、3 个谱系，对应 8、6、11、5 孔。同孔的图像不增加独立样本数。
+### 4.2 任务 B（`MSC`）：DAPI + Actin 整批留出估计
 
-先在同一孔同一天内平均各图向量，再对有图的日子等权平均。例如某一维在 D0 有 `2`、`4` 两个值，D1 只有 `9`，其余两天缺图，则该维是 `((2 + 4) / 2 + 9) / 2 = 6`，不是三张图直接平均的 `5`。四日掩码为 `[1, 1, 0, 0]`，`1` 表示有图。
+仅用可见通道 `DAPI` 与 `Actin` 估计同期可检出 Ki-67 阳性比例 `fraction_detectable_snr3`。Ki-67（CH3）只用于计算参考标签，严禁进入输入、分割掩膜、筛样、归一化或调参。同一批次、供者或 `spot` 的视野必须留在同一折。
 
-| 看什么 | 对照与指标 |
+读入标签时将比例乘以 `100` 换算为百分数；若实测比例为 `0.28`（即 `28`）、模型预测 `31`，单视野绝对误差为 `|31 − 28| = 3` 个百分点，按视野等权平均得到 MAE。实验依次比较训练折中位数 `train_median`、`dapi_ridge`、`actin_ridge`、双通道基线 `dapi_actin_ridge`，以及合成模式下追加核宽长比与 Actin 纹理对比度的 `with_rules`；合成增益定义为双通道基线 MAE 减去 `with_rules` 的 MAE。
+
+## 5. 两个独立核查入口分别回答什么问题？
+
+以下两条路径独立运行，不会自动向 `paper2kb.pipeline` 或 `paper2kb.demo` 注入样本或审批状态：
+
+- **原始清单复算（[paper2kb.manifests](../paper2kb/manifests.py)）**：不打开任何图像。A 的 `summarize_a` 核对工作簿与 Track 映射并运行不看像素的缺图基线；B 的 `check_msc` 核对 `positive_nuclei / nucleus_count` 与 `fraction_detectable_snr3` 的算术一致性、正分母及批次统计。
+- **通用文本主张流程（`python3 -B -m paper2kb examples/smoke.json`）**：由 [__main__.py](../paper2kb/__main__.py) 依次调用 [targets](../paper2kb/targets.py)、[overlap](../paper2kb/overlap.py)、[evidence](../paper2kb/evidence.py)、[predictions](../paper2kb/predictions.py) 与 [decision](../paper2kb/decision.py) 五个阶段，用于检验通用文本证据准入协议与门禁逻辑；其中的结构化对照不调用影像算子 `rules.evaluate`。
+
+## 6. 修改位置与验收清单
+
+在仓库根目录依次运行单元测试与四段式主入口，确认全部测试通过且产物齐全：
+
+```bash
+python3 -B -m unittest discover -s tests
+python3 -B -m paper2kb.pipeline --papers papers --out outputs/pipeline-check
+```
+
+| 修改模块 | 对应测试与核对重点 |
 |---|---|
-| 不看像素 | 训练折阳性率 `train_prevalence`、四日掩码 `mask_lr`、仅 D3 掩码 `d3_lr`。`descriptive.d3_mask` 是事后规则，不是折外预测 |
-| 看像素 | `image_lr` 只用灰度统计量，`mask_image_lr` 再加四日掩码。合成组在后者上增加明场纹理对比度 |
-| 读成绩 | 分类阈值为 `0.5`。报告 ROC-AUC、平衡准确率、灵敏度、特异度和 Brier。合成增益取增强组平衡准确率减去 `mask_image_lr` 的平衡准确率 |
-
-若 D3 结束时还不知道哪些图会缺失，掩码只用于诊断偏差。`complete_days` 从同一批折外预测中筛出四天齐全的孔，不重训。单类验证折的 ROC-AUC 和平衡准确率不可估，不能填零。
-
-### 3.2 B：视野等权，整批留出
-
-只用 DAPI 和 Actin 估计同期 Ki-67 阳性比例，不预测未来产量。Ki-67（CH3）及其衍生量不得用于输入、掩膜、裁剪、筛样、归一化或调参。文件入口要求同一批次、供者或 spot 的视野同折，不能把核或裁块当独立重复。
-
-比较训练折中位数 `train_median`、单通道 `dapi_ridge` 和 `actin_ridge`、双通道 `dapi_actin_ridge`。默认合成组在双通道上增加核宽长比和 Actin 纹理对比度。`--rules texture` 只保留纹理候选，不改变双通道基线。
-
-清单中的 `fraction_detectable_snr3` 是比例，读入时乘以 `100` 转为百分数。假设比例为 `0.28`，预测为 `31`，则绝对误差是 `|31 − 28| = 3` 个百分点。逐视野等权平均得到 MAE。合成增益取双通道基线的 MAE 减去增强组的 MAE，方向与 A 的减法相反。
-
-## 4. 如何从候选值追溯到文献？
-
-`paper2kb` 记录来源、主张和适用范围。`paper2fm` 指将测量定义写成可计算、能拒用的形式化模型（FM），没有同名命令。[catalog.load_catalog](../paper2kb/catalog.py) 读取人工整理的[候选目录](../examples/feature_rules.json)，不检索论文或自动解析 PDF。模板不携带示例行、预期答案或示例尺度。`catalog_version` 和 `catalog_sha256` 标识目录版本与内容，不代表已经通过审核。
-
-按规则的 `claim_id` 查 `references` 中的 `locator` 和本地改动 `adaptation`。Kowal 和 Haralick 是测量定义的出处，Hoffman 和 Yang 仅提供选题动机。两任务可以复用纹理公式，但不能据此认定终点相同。DAPI 亮区只是核形状的演示近似，尚未验证分割质量。
-
-[evaluate(rule, row, data=...)](../paper2kb/rules.py) 核对 `task` 和四项 `scope`。`rule` 指定 `id`、`op`、`feature`、`unit`、`scale_id` 和出处；`row.features[feature]` 携带 `value`、`unit`、`source`、通道、尺度和质控信息。传入任务卡还会检查字段白名单。来源声明不能代替对原始处理过程的核对。
-
-| 无阈值候选 | 必要测量 | 合成验算 |
-|---|---|---|
-| `msc.nucleus_width_length.v1` | B：DAPI 独立掩膜、等比像素、同一有效非边界核的宽长，单位 `px` | 逐核取比再按视野平均：`(4/8 + 3/4) / 2 = 0.625`，无量纲 |
-| `texture.glcm_contrast.v1` | A：D0 至 D3 明场；B：Actin。各自固定灰度映射与尺度，提供 16 级、间距 1 像素的水平和垂直有效邻接对频数 | 按频数加权平均灰度差的平方。明场为 `(3×4 + 1×1) / 4 = 3.25`，Actin 为 `(1×0 + 3×4) / 4 = 3`，单位 `level^2` |
-
-成功返回 `computed`、`value`、`unit` 和 `trace`；拒用返回 `unknown`、空值和 `reason`。两者都带 `candidate_only: true`、`eligible_for_prediction: false`。`audit_candidates` 检查的是字段名，`missing_measurement` 不等于覆盖率为零，`declared_only` 也不证明某一行真的有数据。
-
-以默认合成报告为例，`tasks.A.measurements.brightfield.claim` 指向 `haralick-contrast`。在 `catalog.references` 内查同名记录可见文献出处和本地改动；在 `tasks.A.oof` 的 `candidate_values` 里查逐孔聚合值。`trace` 是单次算子的返回字段，报告不会逐图保存全部原始测量。
-
-不要直接把 `row.features` 写进通用流程的 `samples[].features`。前者是带来源和单位的测量对象，后者只接受标量。即使只复制 `value`，也会改变所有对照组的共同输入，无法单独估计这条规则带来的增益。
-
-## 5. 两个独立入口分别回答什么问题？
-
-### 5.1 原始记录能否复算？
-
-[paper2kb.manifests](../paper2kb/manifests.py) 不生成影像清单，也不打开图像。A 的 `summarize_a` 从「序列总览」「逐图索引」和 Track 映射核对掩码与标签，再调用 `imaging.run` 计算不看像素的基线。B 的 `check_msc` 核对 `positive_nuclei / nucleus_count` 与 `fraction_detectable_snr3`，要求分母为正，并统计 spot 和批次。合并所有核的 `pooled_positive_percent` 不能代替每个视野的标签。
-
-### 5.2 文献主张能否用于通用证据比较？
-
-`python3 -B -m paper2kb examples/smoke.json` 演示通用流程。它与影像实验使用不同的输入协议，生成的审核快照不会自动批准第 4 节的候选规则。
-
-[入口](../paper2kb/__main__.py) 读入一个 UTF-8 JSON 对象，丢弃外部传入的同名报告，依次调用各模块的 `run(data)`，把新结果写回对应键。正常完成时标准输出只含这五份报告。`--check-targets` 只运行第一步。
-
-| 阶段 | 主要输入 | 输出和停止条件 |
-|---|---|---|
-| [targets](../paper2kb/targets.py) | `mode`、`synthetic`、`fm`、`tasks`、日期与 `samples` | `status`、`valid`。草案、空模板、分组泄漏或非法字段会在这里报错 |
-| [overlap](../paper2kb/overlap.py) | 开发样本的可见概念与场景、`papers`、`claims`、截止日和排除策略 | `links[task][id]` 最多 5 条，另有 `coverage`、`shared_ids`、`manifest_sha256`。真实模式下范围不同、独立单位不足或没有可变共享主张都会阻止比较 |
-| [evidence](../paper2kb/evidence.py) | 重新核对的清单、`evidence_input` 抽样计划、双人独立复核和必要的第三人裁决 | 计划有效后给出 `binding_sha256`。只有复核达标才有 `snapshot` 和 `reviewed_ids`；变更来源或自动结果后须重新绑定 |
-| [predictions](../paper2kb/predictions.py) | 开发集、连接、复核快照、冻结原文向量和可选的 `fixed_folds` | `tasks[task].oof` 和 `controls`。真实模式下快照过期、未复核命中或无有效匹配对照时阻止比较 |
-| [decision](../paper2kb/decision.py) | 同组配对的折外分数、预设门槛、复核成本 | `tasks` 中的差值与区间、`action`、`blockers`。有阻断项就 `hold`；即使建议 `independent_validation` 也只是建议复验 |
-
-真实模式要求正整数 `horizon_days`、AP 或 MAE、每项至少 50 个独立连接单位，以及至少 40 段开发和 120 段盲审材料。当前 B 是同期估计，A 的候选主指标是平衡准确率，且两任务的证据范围不同、独立单位不足。不能伪造时间窗、替换指标或拆图凑数。[数值抽取器](../paper2kb/extraction.py) 只针对文献中风险比及区间的候选片段，不会生成影像测量规则。
-
-**最容易混淆的是 `K`。** [预测代码](../paper2kb/predictions.py) 的 `_structured` 编码主张关系和方向，`K` 并没有调用 `rules.evaluate`。运行合成示例时，两个虚拟任务都命中 `e1`，因此可以演示移除共享主张。`predictions.status` 为 `synthetic`，同时 `evidence.snapshot` 为空、`decision.action` 为 `hold`。这只能证明接口可运行。
-
-## 6. 在哪里改，怎样验收？
-
-从仓库根目录执行 `python3 -B -m unittest discover -s tests`。再跑第 1 节的默认命令。合成算例只验收软件行为，不设「增强组必须获胜」的通过条件。
-
-| 修改点 | 验收位置与预期 |
-|---|---|
-| [索引转换](../paper2kb/prepare.py) 与[文件输入](../paper2kb/image_inputs.py) | [转换测试](../tests/test_prepare.py)；A 只引用 D0–D3，B 不引入 CH3。分组不足时查 `tasks.B.blockers`，不补造批次 |
-| [图像提取](../paper2kb/pixels.py)、[目录](../paper2kb/catalog.py) 与[算子](../paper2kb/rules.py) | [像素测试](../tests/test_pixels.py)、[目录测试](../tests/test_catalog.py)、[规则测试](../tests/test_rules.py)；核对第 4 节的算例、出处、单位和拒用条件 |
-| [折外评估](../paper2kb/imaging.py) 与[对照选择](../paper2kb/demo.py) | [分组测试](../tests/test_imaging.py)；默认合成 A 为 30 孔、12 个谱系，B 为 32 个视野、8 个批次。每个样本在每个对照组恰好留出一次 |
-| [报告写入](../paper2kb/demo_report.py) | [演示集成测试](../tests/test_demo.py)；核对 HTML 与 JSON 的同组指标。CSV 按任务、样本和对照组展开，默认合成有 `30 × 6 + 32 × 5 = 340` 条预测，不含表头。文件模式没有 `with_rules`，成功任务的 `comparison` 为 `null` |
-| [通用审核](../paper2kb/evidence.py) | [审核测试](../tests/test_evidence.py) 和[流程测试](../tests/test_pipeline.py)；合成记录、过期绑定或缺少必要裁决时不得生成合格快照 |
-| [架构图源文件](architecture.svg) | 修改对应 `id` 的分组。浏览器直接打开 SVG，再按正文宽度缩小，核对中文、连线和两条输入路径；无需联网或渲染插件 |
-
-**尚未验收的是实际收益。** 真实对照前须核实授权、时间边界、分组、标签来源和成像尺度，两人独立复核测量出处、适用和拒用条件，有分歧时交第三人裁决。还需预先锁定主指标、最小有用增益、风险和成本上限，再按独立组比较同一批样本上的配对结果，最后用独立来源复验。修改清单标志或目录哈希不能代替这些工作。
+| [ingest.py](../paper2kb/ingest.py)、[extractors.py](../paper2kb/extractors.py)、[formalize.py](../paper2kb/formalize.py)、[pipeline.py](../paper2kb/pipeline.py) | [test_paper_pipeline.py](../tests/test_paper_pipeline.py)；核对 `kb.json` 的 `Unicode [start, end)` 子串切片一致性、阴性结论不转算子、`fm_rules.json` 的 `review_status` 门禁及拒绝覆盖已有目录 |
+| [prepare.py](../paper2kb/prepare.py)、[image_inputs.py](../paper2kb/image_inputs.py) | [test_prepare.py](../tests/test_prepare.py)；核对 A 仅引用 D0–D3、B 不引入 CH3，批次不足时返回 `blocked` 而非伪造折号 |
+| [pixels.py](../paper2kb/pixels.py)、[catalog.py](../paper2kb/catalog.py)、[rules.py](../paper2kb/rules.py) | [test_pixels.py](../tests/test_pixels.py)、[test_catalog.py](../tests/test_catalog.py)、[test_rules.py](../tests/test_rules.py)；核对第 2.3 节算例、单位与拒用原因 |
+| [imaging.py](../paper2kb/imaging.py)、[demo.py](../paper2kb/demo.py)、[demo_report.py](../paper2kb/demo_report.py) | [test_imaging.py](../tests/test_imaging.py)、[test_demo.py](../tests/test_demo.py)；默认合成 A 为 30 孔 12 谱系，B 为 32 视野 8 批次，`oof.csv` 共 `30 × 6 + 32 × 5 = 340` 行预测记录 |
+| [evidence.py](../paper2kb/evidence.py) 及通用五阶段模块 | [test_evidence.py](../tests/test_evidence.py)、[test_pipeline.py](../tests/test_pipeline.py)；合成输入、过期摘要或缺少裁决时不得签发合格快照 |
+| [架构图源文件](architecture.svg) | 浏览器打开 SVG 并缩放到 860px 正文宽度，核对四段模块名、正交连线与 `outputs/pipeline/` 五项产物清晰无遮挡 |
