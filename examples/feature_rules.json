@@ -1,0 +1,125 @@
+{
+  "synthetic": true,
+  "catalog_version": "feature-rules.v1",
+  "catalog_sha256": "02ad0bd00f6be94f51c4053e98101d8f90969f917974584b29dfea1d1d09a8d2",
+  "review_status": "unreviewed",
+  "use": "所有数值均为合成测量，仅供验证算子。不同任务复用计算方法，不表示终点主张相同，不进入正式预测。",
+  "scope_note": "版本号指本地候选记录，非出版物修订版。按所引文献的标识符临时分组；尚未核对出版版本、衍生文献及研究家族独立性。此清单仅含测量出处和选题动机，未冻结。",
+  "references": {
+    "kowal-width-length": {
+      "record_version": 1, "family": "provisional:PMC6988772", "publication_version": null,
+      "role": "measurement",
+      "screening": {
+        "A": "排除：明场清单没有独立 DAPI 核掩膜，不能套用 MSC 的逐核形态定义。",
+        "B": "候选：DAPI 场景下可以定义核宽长比。缺同核宽、长及掩膜质控信息，不能从标签计数反推。"
+      },
+      "locator": "Kowal, PMC6988772, Fig. 1D, Fig. 2D, Methods: nucleus width to length ratio",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6988772/",
+      "literature": "核宽长比是文中使用的测量量。该出处不证明与同期 Ki-67 比例的关系。",
+      "adaptation": "对同尺度、等比像素下由 DAPI 单独分割的有效非边界核，先逐核算宽/长，再取视野内算术均值。没有分界阈值。"
+    },
+    "haralick-contrast": {
+      "record_version": 1, "family": "provisional:10.1109/TSMC.1973.4309314", "publication_version": null,
+      "role": "measurement",
+      "screening": {
+        "A": "候选：可对早期明场灰度对定义纹理对比度；当前只有 D0–3 有无图的掩码，不是灰度对。",
+        "B": "候选：可对 Actin 灰度对使用同一计算式；通道名和标签核对结果不能代替有效灰度对频数。"
+      },
+      "locator": "Haralick et al., 10.1109/TSMC.1973.4309314",
+      "url": "https://doi.org/10.1109/TSMC.1973.4309314",
+      "literature": "灰度共生矩阵的对比度。不是跳动或 Ki-67 的结局主张。",
+      "adaptation": "固定 16 级（0 至 15），合并相距 1 像素的水平和竖直有效邻接对。每项 [方向,i,j,频数]，按频数计算 (i-j)² 的均值；不同任务的量化和成像尺度需各自固定。"
+    },
+    "hoffman-motivation": {
+      "record_version": 1, "family": "provisional:PMC11321037", "publication_version": null,
+      "role": "motivation_only",
+      "screening": {
+        "A": "不作为明场预测曾跳的证据，未确认与该对象和观察窗一致。",
+        "B": "仅作纹理动机。未确认相同量化、邻接定义和 Ki-67 终点，不另计为测量规则。"
+      },
+      "locator": "Hoffman, PMC11321037, Fig. 4",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11321037/",
+      "literature": "仅作纹理测量的研究背景，不作为本项目参数或终点预测的验证。"
+    },
+    "yang-motivation": {
+      "record_version": 1, "family": "provisional:10.1038/s41421-023-00543-1", "publication_version": null,
+      "role": "motivation_only",
+      "screening": {
+        "A": "仅作心肌影像动机，不证明此纹理算法在 D0–3 能预测 D10 起曾跳。",
+        "B": "排除：心肌影像与 MSC 的 DAPI、Actin 场景和同期 Ki-67 终点不同。"
+      },
+      "locator": "Yang, 10.1038/s41421-023-00543-1, Fig. 1h",
+      "url": "https://doi.org/10.1038/s41421-023-00543-1",
+      "literature": "仅作心肌细胞影像研究动机，未验证这里的同一算法。"
+    }
+  },
+  "examples": [
+    {
+      "rule": {
+        "id": "msc.nucleus_width_length.v1", "op": "nucleus_width_length",
+        "claim_id": "kowal-width-length", "source": "PMC6988772 Fig. 1D, Fig. 2D, Methods",
+        "task": "B", "feature": "DAPI", "unit": "px", "scale_id": "mock-b1",
+        "scope": {"context": "DAPI+Actin", "object": "MSC", "endpoint": "Ki67_fraction", "window": "concurrent"}
+      },
+      "row": {
+        "id": "mock-field-1", "task": "B",
+        "scope": {"context": "DAPI+Actin", "object": "MSC", "endpoint": "Ki67_fraction", "window": "concurrent"},
+        "features": {
+          "DAPI": {
+            "source": "synthetic-dapi-nuclei-v1", "unit": "px", "scale_id": "mock-b1",
+            "channel": "DAPI", "mask_source": "DAPI_only", "isotropic_pixels": true,
+            "value": [
+              {"id": "n1", "width": 4, "length": 8, "valid": true, "boundary": false},
+              {"id": "n2", "width": 3, "length": 4, "valid": true, "boundary": false}
+            ]
+          }
+        }
+      },
+      "expected_value": 0.625
+    },
+    {
+      "motivation": "yang-motivation",
+      "rule": {
+        "id": "texture.glcm_contrast.v1", "op": "glcm_contrast",
+        "claim_id": "haralick-contrast", "source": "DOI 10.1109/TSMC.1973.4309314",
+        "task": "A", "feature": "brightfield", "unit": "pairs", "scale_id": "mock-a1",
+        "scope": {"context": "brightfield", "object": "iPSC-CM", "endpoint": "ever_beat", "window": "D0-3_to_D10+"}
+      },
+      "row": {
+        "id": "mock-well-1", "task": "A",
+        "scope": {"context": "brightfield", "object": "iPSC-CM", "endpoint": "ever_beat", "window": "D0-3_to_D10+"},
+        "features": {
+          "brightfield": {
+            "source": "synthetic-brightfield-pairs-v1", "unit": "pairs", "scale_id": "mock-a1",
+            "channel": "brightfield", "day": 2, "mask_source": "none", "levels": 16,
+            "distance_px": 1, "valid_pairs_only": true,
+            "value": [["h", 1, 3, 3], ["v", 2, 3, 1]]
+          }
+        }
+      },
+      "expected_value": 3.25
+    },
+    {
+      "motivation": "hoffman-motivation",
+      "rule": {
+        "id": "texture.glcm_contrast.v1", "op": "glcm_contrast",
+        "claim_id": "haralick-contrast", "source": "DOI 10.1109/TSMC.1973.4309314",
+        "task": "B", "feature": "Actin", "unit": "pairs", "scale_id": "mock-b1",
+        "scope": {"context": "DAPI+Actin", "object": "MSC", "endpoint": "Ki67_fraction", "window": "concurrent"}
+      },
+      "row": {
+        "id": "mock-field-1", "task": "B",
+        "scope": {"context": "DAPI+Actin", "object": "MSC", "endpoint": "Ki67_fraction", "window": "concurrent"},
+        "features": {
+          "Actin": {
+            "source": "synthetic-actin-pairs-v1", "unit": "pairs", "scale_id": "mock-b1",
+            "channel": "Actin", "mask_source": "none", "levels": 16,
+            "distance_px": 1, "valid_pairs_only": true,
+            "value": [["h", 2, 2, 1], ["v", 2, 4, 3]]
+          }
+        }
+      },
+      "expected_value": 3
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "source": "PubMed BioC abstract, accessed 2026-12-18; SHA-256 of original UTF-8 abstract. Offsets are zero-based Unicode half-open intervals. Only numeric/measure fragments retained. No patient records.",
+  "target": "Trial HR with 95% CI; reference = [start,end,estimate,low,high,endpoint]. Manually selected regression spans, not human-adjudicated. Independent abstracts are from distinct trials, not necessarily new journals.",
+  "patterns_sha256": "24de5e70fc73d857b5d6bacb30aa0b240c21c57da5f0750480a1b0156c671c6c",
+  "documents": [
+    {
+      "pmid": "20228401",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/20228401/",
+      "split": "development",
+      "trials": ["NCT00000620"],
+      "abstract_sha256": "ab11de0dcb92d3c94fac34c6364848b5a4aa1cabbb66d77be87a0fa2d77ac1af",
+      "fragments": [[754, "4.7"], [825, "119.3"], [872, "133.5"], [958, "1.87%"], [999, "2.09%"], [1035, "(hazard ratio with intensive therapy, 0.88; 95% confidence interval [CI], 0.73 to 1.06;"], [1124, "=0.20)."], [1178, "1.28%"], [1188, "1.19%"], [1226, "(hazard ratio, 1.07; 95% CI, 0.85 to 1.35;"], [1270, "=0.55)."], [1345, "0.32%"], [1355, "0.53%"], [1393, "(hazard ratio, 0.59; 95% CI, 0.39 to 0.89;"], [1437, "=0.01)."], [1580, "(3.3%)"], [1649, "(1.3%) ("], [1658, "<0.001)."], [1975, ", NCT00000620.)"]],
+      "reference": [[1073, 1121, 0.88, 0.73, 1.06, "primary"], [1241, 1267, 1.07, 0.85, 1.35, "death"], [1408, 1434, 0.59, 0.39, 0.89, "stroke"]]
+    },
+    {
+      "pmid": "26551272",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26551272/",
+      "split": "development",
+      "trials": ["NCT01206062"],
+      "abstract_sha256": "5cc309854b858ec0c1ba4d009f18fb367d409050e6a7c246e6ddda9fa8d11795",
+      "fragments": [[668, "121.4"], [717, "136.2"], [825, "3.26"], [975, "(1.65%"], [993, ". 2.19%"], [1009, "; hazard ratio with intensive treatment, 0.75; 95% confidence interval [CI], 0.64 to 0.89;"], [1101, "<0.001)."], [1192, "(hazard ratio, 0.73; 95% CI, 0.60 to 0.90;"], [1236, "=0.003)."], [1941, ", NCT01206062.)."]],
+      "reference": [[1050, 1098, 0.75, 0.64, 0.89, "primary"], [1207, 1233, 0.73, 0.6, 0.9, "death"]]
+    },
+    {
+      "pmid": "30688979",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30688979/",
+      "split": "development",
+      "trials": ["NCT01206062"],
+      "abstract_sha256": "97d3b6295ae4e503b51f9738ebe911e61c4b98d8bac5b61408043be6e4d72062",
+      "fragments": [[1199, ", 67.9"], [1224, "[35.6%]), 8563 (91.5%)"], [1335, "3.34"], [1382, "5.11"], [1525, "(7.2"], [1533, "8.6"], [1564, "; hazard ratio [HR], 0.83; 95% CI, 0.67-1.04)."], [1692, "(14.6"], [1701, "18.3"], [1733, "; HR, 0.81; 95% CI, 0.69-0.95)"], [1836, "(20.2"], [1845, "24.1"], [1877, "; HR, 0.85; 95% CI, 0.74-0.97)."], [2349, ": NCT01206062."]],
+      "reference": [[1585, 1608, 0.83, 0.67, 1.04, "dementia"], [1739, 1762, 0.81, 0.69, 0.95, "MCI"], [1883, 1906, 0.85, 0.74, 0.97, "composite"]]
+    },
+    {
+      "pmid": "34010531",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34010531/",
+      "split": "development",
+      "trials": ["NCT01206062"],
+      "abstract_sha256": "e33702253b4ee422f6c7a915c43cafc69abac6010bf14104165899d1848ce10a",
+      "fragments": [[965, "3.33"], [1186, ", 1.77%"], [1205, ". 2.40%"], [1221, "; hazard ratio, 0.73; 95% confidence interval [CI], 0.63 to 0.86;"], [1306, ", 1.06%"], [1325, ". 1.41%"], [1341, "; hazard ratio, 0.75; 95% CI, 0.61 to 0.92)."], [1618, "(3.88"], [2297, ", NCT01206062.)."]],
+      "reference": [[1237, 1285, 0.73, 0.63, 0.86, "primary"], [1357, 1383, 0.75, 0.61, 0.92, "death"]]
+    },
+    {
+      "pmid": "39555827",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39555827/",
+      "split": "development",
+      "trials": ["NCT03808311"],
+      "abstract_sha256": "7e0a76232b973cfe7feb7be6486cf6fe0bd590963e3c5a2a73b588c3b5e91663",
+      "fragments": [[985, "2021, 5803 (45.3%)"], [1055, "63.8±7.5"], [1132, "121.6"], [1151, ", 118.3"], [1203, "133.2"], [1222, ", 135.0"], [1299, "4.2"], [1358, "(1.65"], [1443, "(2.09"], [1510, "(hazard ratio, 0.79; 95% confidence interval, 0.69 to 0.90;"], [1571, "<0.001)."], [2251, ", NCT03808311.)."]],
+      "reference": [[1525, 1568, 0.79, 0.69, 0.9, "primary"]]
+    },
+    {
+      "pmid": "39819096",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39819096/",
+      "split": "development",
+      "trials": ["NCT01206062"],
+      "abstract_sha256": "1af4949efc11d337fb90833f431a3f9c7c270f4aa37797e3ce339ff1c9af5ee3",
+      "fragments": [[969, "3.3"], [1660, "(8.5"], [1761, "(10.2"], [1823, "(hazard ratio [HR], 0.86; 95% CI, 0.72-1.02)."], [1964, "; HR, 0.87 95% CI, 0.76-1.00)"], [2073, "(HR, 0.89; 95% CI, 0.79, 0.99)."], [2242, "3.3"], [2649, "NCT01206062."]],
+      "reference": [[1843, 1866, 0.86, 0.72, 1.02, "dementia"], [1970, 1992, 0.87, 0.76, 1.0, "MCI"], [2078, 2102, 0.89, 0.79, 0.99, "composite"]],
+      "note": "MCI upper endpoint rounded to 1.00. Correction 10.1212/WNL.0000000000213686 concerns figure label, not a new study."
+    },
+    {
+      "pmid": "34491661",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34491661/",
+      "split": "challenge",
+      "trials": ["NCT03015311"],
+      "abstract_sha256": "802949a003b52239040529cea0ae24a77f013c8ced5685b6951fde98b34d23c6",
+      "fragments": [[943, "127.5"], [992, "135.3"], [1073, "3.34"], [1133, "(3.5%)"], [1204, "(4.6%)"], [1243, "(hazard ratio, 0.74; 95% confidence interval [CI], 0.60 to 0.92;"], [1310, "= 0.007)."], [1431, "hazard ratio"], [1459, "0.67 (95% CI, 0.47 to 0.97),"], [1512, "0.67 (95% CI, 0.47 to 0.94),"], [1575, "0.27 (95% CI, 0.08 to 0.98),"], [1631, "0.69 (95% CI, 0.40 to 1.18),"], [1680, "0.96 (95% CI, 0.55 to 1.68),"], [1746, "0.72 (95% CI, 0.39 to 1.32)."], [2317, ", NCT03015311.)."]],
+      "reference": [[1258, 1306, 0.74, 0.6, 0.92, "primary"], [1459, 1485, 0.67, 0.47, 0.97, "stroke"], [1512, 1538, 0.67, 0.47, 0.94, "ACS"], [1575, 1601, 0.27, 0.08, 0.98, "HF"], [1631, 1657, 0.69, 0.4, 1.18, "revascularization"], [1680, 1706, 0.96, 0.55, 1.68, "AF"], [1746, 1772, 0.72, 0.39, 1.32, "CV_death"]]
+    },
+    {
+      "pmid": "38945140",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/38945140/",
+      "split": "challenge",
+      "trials": ["NCT04030234"],
+      "abstract_sha256": "3b2cbee4f0a27244a4f56afbb24c876e5ad1ca67df9e6517e905540a8565c91d",
+      "fragments": [[855, ", NCT04030234."], [1090, "64·6"], [1105, "7·1)."], [1214, "119·1"], [1230, "11·1)"], [1273, "134·8"], [1285, "(10·5)"], [1344, "3·4"], [1406, "547 (9·7%)"], [1467, "623 (11·1%)"], [1511, "(hazard ratio [HR] 0·88, 95% CI 0·78-0·99;"], [1555, "=0·028)."], [1758, "(24 [0·4%]"], [1818, "[0·1%]"], [1828, "5631; HR 3·00, 95% CI 1·35-6·68)."]],
+      "reference": [[1530, 1552, 0.88, 0.78, 0.99, "primary"], [1837, 1859, 3.0, 1.35, 6.68, "syncope"]]
+    },
+    {
+      "pmid": "23726159",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23726159/",
+      "split": "challenge",
+      "trials": ["NCT00059306"],
+      "abstract_sha256": "b09004ccb4568a1f57b45f00e15b215d0a4799d76d0dd260eb86d460d99fbec7",
+      "fragments": [[851, "NCT 00059306."], [998, "3·7 ("], [1006, "2·0)"], [1106, "(95% CI 137-139)"], [1164, "(95% CI 126-128)"], [1265, "(hazard ratio 0·81, 95% CI 0·64-1·03,"], [1304, "=0·08),"], [1338, "(0·81, 0·53-1·23,"], [1357, "=0·32),"], [1434, "(0·84, 0·68-1·04,"], [1453, "=0·32)"], [1547, "(0·37, 0·15-0·95,"], [1566, "=0·03)."]],
+      "reference": [[1279, 1301, 0.81, 0.64, 1.03, "stroke"], [1339, 1354, 0.81, 0.53, 1.23, "disabling_fatal_stroke"], [1435, 1450, 0.84, 0.68, 1.04, "composite"], [1548, 1563, 0.37, 0.15, 0.95, "intracerebral_hemorrhage"]],
+      "note": "PMCID PMC3979302 author manuscript abstract gives [0.14,0.89] for intracerebral hemorrhage instead of [0.15,0.95]; quarantine both pending review."
+    },
+    {
+      "pmid": "31355878",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31355878/",
+      "split": "challenge",
+      "trials": ["NCT01198496"],
+      "abstract_sha256": "f9c9e48f09d0354262e6aba5e8dbc1d686edbb18b9f53615d74650476f4bbe3b",
+      "fragments": [[1645, ", 67.2 [8.8]"], [1663, "; 69.4%"], [1686, "1263 (99.5%)"], [1724, "3.9 (1.5)"], [1782, "145.4/83.6"], [1857, "133.2/77.7 (95% CI, 132.5-133.8/77.1-78.4)"], [1932, "126.7/77.4 (95% CI, 125.9-127.2/73.8-75.0)"], [2168, "(hazard ratio [HR], 0.73; 95% CI, 0.49-1.11;"], [2344, "(relative risk, 0.78; 95% CI, 0.64-0.96;"], [2418, ", -1.5%; 95% CI, -2.6% to -0.4%;"], [2473, ", 67; 95% CI, 39-250)."], [2732, ": NCT01198496."]],
+      "reference": [[2188, 2211, 0.73, 0.49, 1.11, "stroke"]],
+      "note": "RR at [2360,2383) pools trials; do not count as an HR."
+    },
+    {
+      "pmid": "9732337",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/9732337/",
+      "split": "challenge",
+      "trials": [],
+      "abstract_sha256": "6e8dce01f29c4fea3807ba98913214a609827788a50e4ee0293317c284b7847a",
+      "fragments": [[785, "8.4"], [1260, "<0.0001)."], [1456, "=0.0046), 32%"], [1514, "=0.019), 44%"], [1553, "=0.013),"], [1613, "=0.0092),"], [1982, "=0.0004)"], [2028, "=0.004)"]],
+      "reference": [],
+      "note": "Risk reductions only, not HRs."
+    },
+    {
+      "pmid": "26378978",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26378978/",
+      "split": "independent",
+      "trials": ["NCT01131676"],
+      "abstract_sha256": "427170de1d3e223d9d8e55fb82267a9d283eff4f824bef0827f163b55e67aade",
+      "fragments": [[708, ", 3.1"], [775, "(10.5%)"], [845, "(12.1%)"], [874, "(hazard ratio"], [914, ", 0.86; 95.02% confidence interval, 0.74 to 0.99;"], [965, "=0.04"], [1194, "(3.7%,"], [1203, ". 5.9%"], [1230, "; 38% relative risk"], [1296, "(2.7%"], [1306, "4.1%,"], [1324, "; 35% relative risk"], [1381, "(5.7%"], [1391, "8.3%,"], [1409, "; 32% relative risk"], [1522, "=0.08"], [2042, ", NCT01131676.)."]],
+      "reference": [],
+      "note": "95.02% CI, not eligible for the 95% reference."
+    },
+    {
+      "pmid": "31535829",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31535829/",
+      "split": "independent",
+      "trials": ["NCT03036124"],
+      "abstract_sha256": "8ea42dd0f09fd261140f347f85b8ac73923bbbb122e94539a54ad5f5448597b5",
+      "fragments": [[915, "18.2"], [981, "(16.3%)"], [1044, "(21.2%)"], [1073, "(hazard ratio, 0.74; 95% confidence interval [CI], 0.65 to 0.85;"], [1139, "<0.001)."], [1211, "(10.0%)"], [1266, "(13.7%)"], [1295, "(hazard ratio, 0.70; 95% CI, 0.59 to 0.83)."], [1397, "(9.6%)"], [1451, "(11.5%)"], [1480, "(hazard ratio, 0.82; 95% CI, 0.69 to 0.98); 276"], [1537, "(11.6%)"], [1562, "(13.9%),"], [1605, "(hazard ratio, 0.83; 95% CI, 0.71 to 0.97)."], [2222, ", NCT03036124.)."]],
+      "reference": [[1088, 1136, 0.74, 0.65, 0.85, "primary"], [1310, 1336, 0.7, 0.59, 0.83, "first_worsening"], [1495, 1521, 0.82, 0.69, 0.98, "CV_death"], [1620, 1646, 0.83, 0.71, 0.97, "all_death"]]
+    },
+    {
+      "pmid": "17765963",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/17765963/",
+      "split": "independent",
+      "trials": ["NCT00145925"],
+      "abstract_sha256": "bda64cd082d576b4c4f9a476350324beb4a58dab0c7a9f17d2d654a77efacc9a",
+      "fragments": [[1223, "NCT00145925."], [1262, "4.3"], [1515, "5.6"], [1557, "2.2"], [1572, "relative risk"], [1649, "9% (861 [15.5%]"], [1675, "938 [16.8%]"], [1694, "; hazard ratio 0.91, 95% CI 0.83-1.00,"], [1734, "=0.04)."], [1875, "0.92; 0.81-1.04,"], [1893, "=0.16;"], [1914, "0.91; 0.80-1.04,"], [1932, "=0.16)."], [1944, "relative risk"], [2010, "18% (211 [3.8%]"], [2036, "257 [4.6%]"], [2054, "; 0.82, 0.68-0.98,"], [2074, "=0.03)"], [2121, "14% (408 [7.3%]"], [2147, "471 [8.5%]"], [2165, "; 0.86, 0.75-0.98,"], [2185, "=0.03)."]],
+      "reference": [[1709, 1731, 0.91, 0.83, 1.0, "joint"], [1875, 1890, 0.92, 0.81, 1.04, "macrovascular"], [1914, 1929, 0.91, 0.8, 1.04, "microvascular"], [2056, 2071, 0.82, 0.68, 0.98, "CV_death"], [2167, 2182, 0.86, 0.75, 0.98, "all_death"]],
+      "note": "Four estimates share HR/95% CI context without repeating the marker; single reader, not adjudicated."
+    },
+    {
+      "pmid": "37952131",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/37952131/",
+      "split": "independent",
+      "trials": ["NCT03574597"],
+      "abstract_sha256": "10b166bc81bb497596cd668533d1a61403ada64a6ebda6aeddb822bfae769ccb",
+      "fragments": [[733, "2.4"], [1142, "34.2±13.7"], [1199, "39.8±9.4"], [1294, "(6.5%)"], [1358, "(8.0%)"], [1386, "(hazard ratio, 0.80; 95% confidence interval, 0.72 to 0.90;"], [1447, "<0.001)."], [1555, "(16.6%)"], [1605, "(8.2%)"], [1635, "<0.001)."], [1802, "2.4"], [1970, "39.8"], [2040, ", NCT03574597.)."]],
+      "reference": [[1401, 1444, 0.8, 0.72, 0.9, "primary"]]
+    }
+  ]
+}

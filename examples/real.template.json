@@ -1,0 +1,56 @@
+{
+  "mode": "real",
+  "synthetic": false,
+  "fm": {"kind": "", "definition": ""},
+  "cutoff": null,
+  "labels_as_of": null,
+  "tasks": {
+    "A": {
+      "name": "", "unit": "", "prediction_time": "",
+      "available_fields": [], "forbidden_fields": [], "example": {},
+      "link_fields": {"concepts": [], "context": []},
+      "evidence_scope": {"context": "", "object": "", "endpoint": "", "window": ""},
+      "target": "", "intended_use": "", "horizon_days": null,
+      "label_source": "", "label_rule": "", "missing_policy": "",
+      "generalization": "", "group_key": "group", "group_rule": "",
+      "n_units": null, "n_positive": null, "n_external": null,
+      "baseline": "", "metric": "", "delta": null,
+      "metric_preregistered": false, "conditions_confirmed": false,
+      "min_units": null, "min_events": null, "max_ci_width": null,
+      "max_subgroup_harm": null, "max_review_hours": null
+    },
+    "B": {
+      "name": "", "unit": "", "prediction_time": "",
+      "available_fields": [], "forbidden_fields": [], "example": {},
+      "link_fields": {"concepts": [], "context": []},
+      "evidence_scope": {"context": "", "object": "", "endpoint": "", "window": ""},
+      "target": "", "intended_use": "", "horizon_days": null,
+      "label_source": "", "label_rule": "", "missing_policy": "",
+      "generalization": "", "group_key": "group", "group_rule": "",
+      "n_units": null, "n_positive": null, "n_external": null,
+      "baseline": "", "metric": "", "delta": null,
+      "metric_preregistered": false, "conditions_confirmed": false,
+      "min_units": null, "min_events": null, "max_ci_width": null,
+      "max_subgroup_harm": null, "max_review_hours": null
+    }
+  },
+  "samples": [],
+  "search": {"query": "", "searched_at": ""},
+  "vocabulary_date": null,
+  "excluded_families": [],
+  "label_sources": [],
+  "answer_edges": [],
+  "aliases": {},
+  "papers": [],
+  "claims": [],
+  "evidence_input": {
+    "extractor_version": "", "vocabulary_version": "", "numeric_rule": "",
+    "passages": [], "link_sample": [], "reviews": [],
+    "cost": {
+      "kind": "", "separate_review_hours": null, "shared_review_hours": null,
+      "task_review_hours": {"A": null, "B": null},
+      "gpu_hours": null, "price_per_gpu_hour": null
+    }
+  },
+  "encoder": {"name": "", "version": "", "frozen": null, "training_cutoff": null, "passages": {}}
+}

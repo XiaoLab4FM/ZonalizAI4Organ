@@ -1,0 +1,52 @@
+{
+  "mode": "demo",
+  "synthetic": true,
+  "fm": {"kind": "demo", "definition": "仅演示接口，不定义真实 FM"},
+  "cutoff": "2024-01-01",
+  "labels_as_of": "2024-01-05",
+  "tasks": {
+    "A": {
+      "name": "合成任务 A", "unit": "虚拟单元", "prediction_time": "记录时",
+      "available_fields": ["x"], "forbidden_fields": ["label"], "example": {"x": 0.1},
+      "link_fields": {"concepts": ["x"], "context": ["x"]},
+      "intended_use": "演示任务 A 接口", "group_rule": "相同虚拟单元共用编号",
+      "target": "虚拟标记 A", "horizon_days": 1, "label_source": "合成器",
+      "label_rule": "按预设序列生成 0/1", "missing_policy": "排除缺失标签",
+      "generalization": "新单元", "group_key": "group", "n_units": 4, "n_positive": 2, "n_external": 0,
+      "baseline": "l2_logistic", "metric": "AP", "delta": 0.02, "min_units": 50, "min_events": 10,
+      "max_ci_width": 0.1, "max_subgroup_harm": 0.03, "max_review_hours": 1
+    },
+    "B": {
+      "name": "合成任务 B", "unit": "虚拟单元", "prediction_time": "记录时",
+      "available_fields": ["x"], "forbidden_fields": ["label"], "example": {"x": 0.2},
+      "link_fields": {"concepts": ["x"], "context": ["x"]},
+      "intended_use": "演示任务 B 接口", "group_rule": "相同虚拟单元共用编号",
+      "target": "虚拟标记 B", "horizon_days": 2, "label_source": "合成器",
+      "label_rule": "按预设序列生成 0/1", "missing_policy": "排除缺失标签",
+      "generalization": "新单元", "group_key": "group", "n_units": 4, "n_positive": 2, "n_external": 0,
+      "baseline": "l2_logistic", "metric": "AP", "delta": 0.02, "min_units": 50, "min_events": 10,
+      "max_ci_width": 0.1, "max_subgroup_harm": 0.03, "max_review_hours": 1
+    }
+  },
+  "samples": [
+    {"id":"a1","task":"A","group":"g1","split":"dev","date":"2024-01-02","features":{"x":0.1},"concepts":["F","G"],"context":"C","label":0,"subgroups":["u"]},
+    {"id":"a2","task":"A","group":"g2","split":"dev","date":"2024-01-02","features":{"x":0.7},"concepts":[],"context":"C","label":1,"subgroups":["u"]},
+    {"id":"a3","task":"A","group":"g3","split":"dev","date":"2024-01-02","features":{"x":0.6},"concepts":["F","G"],"context":"C","label":1,"subgroups":["v"]},
+    {"id":"a4","task":"A","group":"g4","split":"dev","date":"2024-01-02","features":{"x":0.3},"concepts":[],"context":"C","label":0,"subgroups":["v"]},
+    {"id":"b1","task":"B","group":"g1","split":"dev","date":"2024-01-02","features":{"x":0.2},"concepts":["F","H"],"context":"C","label":1,"subgroups":["u"]},
+    {"id":"b2","task":"B","group":"g2","split":"dev","date":"2024-01-02","features":{"x":0.6},"concepts":[],"context":"C","label":0,"subgroups":["u"]},
+    {"id":"b3","task":"B","group":"g3","split":"dev","date":"2024-01-02","features":{"x":0.5},"concepts":["F","H"],"context":"C","label":0,"subgroups":["v"]},
+    {"id":"b4","task":"B","group":"g4","split":"dev","date":"2024-01-02","features":{"x":0.1},"concepts":[],"context":"C","label":1,"subgroups":["v"]}
+  ],
+  "evidence_input": {},
+  "papers": [
+    {"id":"p1","family":"f1","date":"2023-01-01","version":"v1","license":"synthetic","text":"F increases Y in C."},
+    {"id":"p2","family":"f2","date":"2023-02-01","version":"v1","license":"synthetic","text":"G decreases Y in C."},
+    {"id":"p3","family":"f3","date":"2023-03-01","version":"v1","license":"synthetic","text":"H decreases Y in C."}
+  ],
+  "claims": [
+    {"id":"e1","paper_id":"p1","concept":"F","context":"C","object":"Y","direction":1,"start":0,"end":19},
+    {"id":"e2","paper_id":"p2","concept":"G","context":"C","object":"Y","direction":-1,"start":0,"end":19},
+    {"id":"e3","paper_id":"p3","concept":"H","context":"C","object":"Y","direction":-1,"start":0,"end":19}
+  ]
+}
